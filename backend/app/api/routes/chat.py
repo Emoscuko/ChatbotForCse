@@ -76,10 +76,13 @@ async def _fetch_announcements_context() -> str:
         Formatted announcements string or a 'not found' message.
     """
     try:
-        announcements = await db.db["announcements"].find() \
-            .sort("created_at", -1) \
-            .limit(3) \
-            .to_list(length=3)
+        cursor = (
+            db.db["announcements"]
+            .find()
+            .sort("created_at", -1)
+            .limit(3)
+        )
+        announcements = await cursor.to_list(length=3)
         
         if not announcements:
             return "No recent announcements."
