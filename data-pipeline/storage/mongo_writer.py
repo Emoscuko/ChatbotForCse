@@ -27,7 +27,7 @@ class MongoWriter:
         self.announcements_collection.insert_one(document)
         print(f"✅ Announcement Saved: {data['title']}")
 
-    def save_menu(self, menu_list: list):
+    def save_menu_items(self, menu_list: list):
         """Saves the list of daily menus."""
         if not menu_list: return
         
@@ -39,3 +39,15 @@ class MongoWriter:
                 upsert=True
             )
         print(f"✅ Saved {len(menu_list)} menu items.")
+
+    def save_menu_item(self, menu_item: dict):
+        """Saves a single menu item."""
+        if not menu_item: return
+        
+        # Update if date exists, Insert if new
+        self.menu_collection.update_one(
+            {"date": menu_item["date"]}, 
+            {"$set": menu_item}, 
+            upsert=True
+        )
+        print(f"✅ Saved menu item for date: {menu_item['date']}")

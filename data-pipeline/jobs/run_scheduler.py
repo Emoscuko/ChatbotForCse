@@ -67,7 +67,7 @@ class DataPipeline:
                 logger.error("❌ LLM failed to extract JSON.")
                 return
             logger.info(f"🔍 Gemini Response Data: {menu_json_list}")
-            self.db_writer.save_menu(menu_json_list)
+            self.db_writer.save_menu_items(menu_json_list)
             
         except Exception as e:
             logger.error(f"❌ Error in menu sync job: {e}", exc_info=True)
