@@ -1,3 +1,35 @@
+# Web Scraping
+requests
+beautifulsoup4
+lxml
+
+# Database (MongoDB Atlas için dnspython şart)
+pymongo
+dnspython
+python-dotenv
+
+# AI & Image Processing
+google-genai
+pillow==10.3.0
+
+
+# Scheduling
+schedule
+
+# API Framework
+fastapi
+uvicorn
+pydantic-settings
+
+# Database (Async)
+motor
+
+# AI
+ollama
+
+# Fuzzy Matching
+thefuzz
+python-Levenshtein
 annotated-doc==0.0.4
 annotated-types==0.7.0
 anyio==4.11.0

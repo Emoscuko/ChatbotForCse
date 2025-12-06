@@ -1,64 +1,101 @@
 # backend/app/llm_engine/classifier.py
 
-from typing import List, Tuple
-from thefuzz import process
-
-DINING_KEYWORDS: List[str] = [
-    "yemek",
-    "menü",
-    "çorba",
-    "karnım aç",
-    "bugün ne var",
-    "yemekhane",
-    "aciktim",
-]
-
-ANNOUNCEMENT_KEYWORDS: List[str] = [
-    "staj",
-    "duyuru",
-    "sınav",
-    "büt",
-    "ders",
-    "hoca",
-    "iptal",
-    "program",
-]
+import logging
+from typing import Optional
+from .classifiers.base import IntentClassifier
+from .classifiers.ollama_classifier import OllamaClassifier
+from .classifiers.fuzzy_classifier import FuzzyClassifier
+from .classifiers.hybrid_classifier import HybridClassifier
+from .clients.ollama_client import OllamaClient
+from app.core.config import settings
 
 
-def _best_match(message: str, keywords: List[str]) -> Tuple[str, int]:
+logger = logging.getLogger(__name__)
+
+
+# Singleton instance
+_classifier_instance: Optional[IntentClassifier] = None
+
+
+def get_classifier() -> IntentClassifier:
     """
-    Returns (matched_keyword, score) using fuzzy matching.
+    Factory function to get the appropriate classifier based on configuration.
+    Uses singleton pattern to reuse classifier instances.
+
+    Returns:
+        Configured IntentClassifier instance
     """
-    match, score = process.extractOne(message, keywords)
-    return match, score
+    global _classifier_instance
+
+    if _classifier_instance is not None:
+        return _classifier_instance
+
+    method = settings.CLASSIFICATION_METHOD
+    logger.info(f"Initializing classifier with method: {method}")
+
+    if method == "ollama":
+        # Pure Ollama classifier
+        client = OllamaClient(
+            base_url=settings.OLLAMA_BASE_URL,
+            model=settings.OLLAMA_MODEL,
+            timeout=settings.OLLAMA_TIMEOUT,
+            temperature=settings.OLLAMA_TEMPERATURE,
+        )
+        _classifier_instance = OllamaClassifier(client)
+        logger.info("Using OllamaClassifier")
+
+    elif method == "fuzzy":
+        # Pure fuzzy matching classifier
+        _classifier_instance = FuzzyClassifier(threshold=80)
+        logger.info("Using FuzzyClassifier")
+
+    elif method == "hybrid":
+        # Hybrid: Ollama with fuzzy fallback
+        ollama_client = OllamaClient(
+            base_url=settings.OLLAMA_BASE_URL,
+            model=settings.OLLAMA_MODEL,
+            timeout=settings.OLLAMA_TIMEOUT,
+            temperature=settings.OLLAMA_TEMPERATURE,
+        )
+        ollama_classifier = OllamaClassifier(ollama_client)
+        fuzzy_classifier = FuzzyClassifier(threshold=80)
+        _classifier_instance = HybridClassifier(
+            ollama_classifier=ollama_classifier,
+            fuzzy_classifier=fuzzy_classifier,
+            ollama_timeout=5.0,
+        )
+        logger.info("Using HybridClassifier")
+
+    else:
+        # Default to fuzzy if invalid method
+        logger.warning(
+            f"Invalid classification method '{method}', defaulting to fuzzy"
+        )
+        _classifier_instance = FuzzyClassifier(threshold=80)
+
+    return _classifier_instance
 
 
-def decide_intent(message: str) -> str:
+async def decide_intent(message: str) -> str:
     """
-    Determines intent based on fuzzy keyword matching against predefined categories.
-    
+    Public API for intent classification.
+    Determines intent based on configured classification strategy.
+
     Args:
         message: The user's message/query.
-    
-    Returns: 
+
+    Returns:
         'dining', 'announcement', or 'general'.
     """
-    if not message:
-        return "general"
+    classifier = get_classifier()
+    return await classifier.classify(message)
 
-    # Dining intent score
-    _, dining_score = _best_match(message, DINING_KEYWORDS)
 
-    # Announcement intent score
-    _, announcement_score = _best_match(message, ANNOUNCEMENT_KEYWORDS)
-
-    # Threshold: score must be > 80 to classify
-    threshold = 80
-
-    if dining_score > threshold and dining_score >= announcement_score:
-        return "dining"
-
-    if announcement_score > threshold and announcement_score > dining_score:
-        return "announcement"
-
-    return "general"
+def reset_classifier() -> None:
+    """
+    Reset the classifier singleton.
+    Useful for testing or switching strategies at runtime.
+    """
+    global _classifier_instance
+    _classifier_instance = None
+    logger.info("Classifier instance reset")
