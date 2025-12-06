@@ -7,6 +7,7 @@ lxml
 pymongo
 dnspython
 python-dotenv
+pytz
 
 # AI & Image Processing
 google-genai

@@ -21,73 +21,174 @@ SYSTEM_INSTRUCTION = (
     "Görevlerin: Öğrencilerin sorularını yanıtla, grup sohbetindeki mesajları takip edip bağlamı anla, "
     "samimi ve yardımsever Türkçe yanıtlar ver. Önemli kurallar: Kısa ve öz cevaplar ver, "
     "emoji kullanabilirsin ama abartma, öğrencilere 'sen' diye hitap et. "
-    "Eğer duyurular hakkında soru gelirse, mutlaka ilgili duyurunun linkini paylaş."
+    "Eğer duyurular hakkında soru gelirse, mutlaka ilgili duyurunun linkini paylaş. "
+    "Yemek menüsü soruları için: Kullanıcının sorduğu TARİHİ dikkatlice anla (bugün, yarın, dün, "
+    "1 Aralık gibi). Veritabanında o tarihe ait menüyü bul ve yanıtla. Tarih bulamazsan açıkça söyle."
 )
 
 
-async def _fetch_dining_context() -> str:
+async def _fetch_dining_context(user_query: str = "") -> str:
     """
-    Fetch today's dining menu from MongoDB.
+    Fetch dining menu data from MongoDB.
+    Returns menu based on current time and date - shows today's menu, or tomorrow's if it's late.
     """
     try:
-        today = date_type.today().strftime("%Y-%m-%d")
-        
         # Check if DB is connected
         if db.db is None:
+            print("❌ DATABASE ERROR: Not connected")
             return "DATABASE ERROR: Database not connected."
 
-        menu = await db.db["dining"].find_one({"date": today})
+        # Get current time in Turkey timezone
+        from datetime import datetime, timedelta
+        import pytz
+        
+        turkey_tz = pytz.timezone('Europe/Istanbul')
+        now = datetime.now(turkey_tz)
+        current_hour = now.hour
+        
+        # If it's after 11 PM (23:00), show tomorrow's menu
+        if current_hour >= 23:
+            target_date = now + timedelta(days=1)
+            print(f"⏰ It's {current_hour}:00 - showing tomorrow's menu")
+        else:
+            target_date = now
+            print(f"⏰ It's {current_hour}:00 - showing today's menu")
+        
+        # Format date as YYYY-MM-DD to match database format
+        target_date_str = target_date.strftime("%Y-%m-%d")
+        print(f"📅 Looking for menu date: {target_date_str}")
+        
+        # First try to find the exact date
+        menu = await db.db["yemekhane_listesi"].find_one({"date": target_date_str})
+        
+        # If not found, find the nearest future date (closest upcoming menu)
+        if not menu:
+            print(f"❌ No menu found for {target_date_str}, searching for nearest future date...")
+            # Find all menus with date >= target_date, sorted by date ascending
+            cursor = db.db["yemekhane_listesi"].find(
+                {"date": {"$gte": target_date_str}}
+            ).sort("date", 1).limit(1)
+            menus = await cursor.to_list(length=1)
+            
+            if menus:
+                menu = menus[0]
+                target_date_str = menu.get('date', 'Bilinmeyen')
+                print(f"✅ Found nearest future menu: {target_date_str}")
+            else:
+                # If no future menu, get the most recent past menu
+                print(f"❌ No future menus found, fetching most recent past menu...")
+                cursor = db.db["yemekhane_listesi"].find().sort("date", -1).limit(1)
+                menus = await cursor.to_list(length=1)
+                if menus:
+                    menu = menus[0]
+                    target_date_str = menu.get('date', 'Bilinmeyen')
+                    print(f"✅ Using most recent past menu: {target_date_str}")
         
         if not menu:
-            return f"VERİTABANI BİLGİSİ: {today} tarihi için yemek listesi bulunamadı."
+            print("❌ No menus found in database at all")
+            return "VERİTABANI BİLGİSİ: Yemek menüsü verisi bulunamadı."
         
-        items = menu.get('items', [])
-        location = menu.get('location', 'Akdeniz Üniversitesi Yemekhanesi')
+        # Extract menu details
+        date_str = menu.get('date', 'Bilinmeyen')
+        main_dish = menu.get('main_dish', '')
+        side_dish = menu.get('side_dish', '')
+        soup = menu.get('soup', '')
+        other = menu.get('other', '')
+        calories = menu.get('calories', '')
+        day = menu.get('day', '')
+        location = menu.get('location', 'Yemekhane')
         
-        if items:
-            menu_str = ", ".join(items)
-            context = f"VERİTABANI BİLGİSİ ({today} Menüsü - {location}): {menu_str}"
+        # Determine if it's today, tomorrow, or another date
+        date_label = "BUGÜN"
+        if target_date_str == target_date.strftime("%Y-%m-%d"):
+            if current_hour >= 23:
+                date_label = "YARIN"
+        elif target_date_str == (now + timedelta(days=1)).strftime("%Y-%m-%d"):
+            date_label = "YARIN"
         else:
-            context = "VERİTABANI BİLGİSİ: Menü kaydı var ama içi boş."
+            date_label = date_str
         
-        return context
+        # Build menu string
+        menu_parts = []
+        if main_dish:
+            menu_parts.append(f"Ana Yemek: {main_dish}")
+        if side_dish:
+            menu_parts.append(f"Garnitür: {side_dish}")
+        if soup:
+            menu_parts.append(f"Çorba: {soup}")
+        if other:
+            menu_parts.append(f"Diğer: {other}")
+        if calories:
+            menu_parts.append(f"Kalori: {calories} kcal")
+        
+        menu_str = "\n".join(menu_parts) if menu_parts else "Menü bilgisi eksik"
+        day_info = f" ({day})" if day else ""
+        
+        context_result = f"""VERİTABANI - YEMEK MENÜSÜ:
+{date_label} ({date_str}){day_info}:
+{menu_str}
+Lokasyon: {location}"""
+        
+        print(f"📝 DEBUG: Menu context:\n{context_result}")
+        
+        return context_result
+        
     except Exception as e:
-        print(f"DEBUG ERROR: {str(e)}")
+        print(f"❌ DEBUG ERROR: {str(e)}")
+        import traceback
+        traceback.print_exc()
         return f"Error fetching dining menu: {str(e)}"
 
 
 async def _fetch_announcements_context() -> str:
     """
     Fetch the 10 most recent announcements from MongoDB to let AI decide relevance.
-    Includes Title and Link.
+    Includes Title, Link, Date and Content.
     """
     try:
         if db.db is None:
             return "DB Error: Not connected"
 
-        # 1. Fetch latest 10 announcements (Updated from 3)
+        # 1. Fetch latest 30 announcements for better coverage
         cursor = (
-            db.db["announcements"]
+            db.db["cse_akdeniz_announcements"]
             .find()
             .sort("created_at", -1)
-            .limit(10) 
+            .limit(30) 
         )
-        announcements = await cursor.to_list(length=10)
+        announcements = await cursor.to_list(length=30)
         
         if not announcements:
-            return "No recent announcements found in database."
+            return "VERİTABANI BİLGİSİ: Duyuru bulunamadı."
         
-        # 2. Format them for the AI Context
-        # Format: "1. [Title] (Link: url)"
-        context_lines = ["Latest 10 Announcements (Check if relevant to user query):"]
+        # 2. Format them for the AI Context with more details
+        context_lines = [f"VERİTABANI - DUYURULAR (Son {len(announcements)} Duyuru):"]
         
         for i, ann in enumerate(announcements, 1):
-            title = ann.get("title", "No Title")
-            # Using 'link' field as seen in your screenshot
+            title = ann.get("title", "Başlık Yok")
             link = ann.get("link", "#")
+            content = ann.get("content", "")
+            created_at = ann.get("created_at", "")
             
-            # Combine them so AI can see both
-            context_lines.append(f"{i}. {title} (Link: {link})")
+            # Format date
+            date_str = ""
+            if created_at:
+                if isinstance(created_at, datetime):
+                    date_str = created_at.strftime("%Y-%m-%d")
+                else:
+                    date_str = str(created_at)
+            
+            # Build context line
+            context_line = f"{i}. {title}"
+            if date_str:
+                context_line += f" (Tarih: {date_str})"
+            context_line += f"\n   Link: {link}"
+            if content:
+                # Limit content to 200 chars
+                content_preview = content[:200] + "..." if len(content) > 200 else content
+                context_line += f"\n   İçerik: {content_preview}"
+            
+            context_lines.append(context_line)
         
         return "\n".join(context_lines)
 
@@ -150,7 +251,7 @@ async def chat_endpoint(request: ChatRequest) -> ChatResponse:
         
         # Step 2: Fetch context based on intent
         if intent == "dining":
-            context_data = await _fetch_dining_context()
+            context_data = await _fetch_dining_context(request.message)
         elif intent == "announcement":
             # This now gets the top 10 items with links
             context_data = await _fetch_announcements_context()

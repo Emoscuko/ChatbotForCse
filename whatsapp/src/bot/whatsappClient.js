@@ -228,6 +228,7 @@ class WhatsAppClient {
             query = query.replace(/@\d+/g, '').trim();
             query = query.replace(/@csebot/gi, '').trim();
             query = query.replace(/@cse bot/gi, '').trim();
+            query = query.replace(/aideniz/gi, '').trim();  
             query = query.replace(/@bot/gi, '').trim();
             
             if (query && query.length > 0) {
@@ -235,8 +236,8 @@ class WhatsAppClient {
                 // Call backend API with group ID so backend can fetch conversation history
                 const response = await backendClient.sendMessage(query, messageGroupId);
                 
-                // Send response to the group
-                await this.sendMessage(messageGroupId, response.reply);
+                // Reply to the original message (with quote)
+                await this.replyToMessage(message.id, messageGroupId, response.reply);
                 
                 // Update the message in DB with response
                 await messageService.updateWithResponse(savedMessage._id, response.reply);
@@ -245,13 +246,13 @@ class WhatsAppClient {
               } catch (apiError) {
                 console.error(`❌ Backend API error: ${apiError.message}`);
                 
-                // Send error message to user
+                // Send error message to user (also as reply)
                 const errorMsg = `Üzgünüm ${senderName}, şu anda yanıt veremiyorum. Backend API'ye ulaşılamıyor. 😔`;
-                await this.sendMessage(messageGroupId, errorMsg);
+                await this.replyToMessage(message.id, messageGroupId, errorMsg);
               }
             } else {
               // If only mentioned without question
-              await this.sendMessage(messageGroupId, `Merhaba ${senderName}! 👋 Nasıl yardımcı olabilirim?`);
+              await this.replyToMessage(message.id, messageGroupId, `Merhaba ${senderName}! 👋 Nasıl yardımcı olabilirim?`);
             }
           } else {
             console.log(`📚 Message stored for context (no mention)`);
@@ -329,6 +330,7 @@ class WhatsAppClient {
     const lowerBody = body.toLowerCase();
     if (lowerBody.includes('@csebot') || 
         lowerBody.includes('@cse bot') ||
+         lowerBody.includes('aideniz') ||
         lowerBody.includes('@bot')) {
       console.log(`   ✅ Keyword mention found`);
       return true;

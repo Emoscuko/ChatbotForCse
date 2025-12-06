@@ -59,15 +59,30 @@ async def generate_response(
     conversation_history = conversation_history or "Henüz sohbet geçmişi yok."
     
     prompt_parts = [
-        f"System instruction:\n{system_instruction}",
+        f"SİSTEM TALİMATI:\n{system_instruction}",
         "",
-        f"--- GRUP SOHBET GEÇMİŞİ ---\n{conversation_history}",
+        "=" * 60,
+        "VERİTABANI BAĞLAMI (Kullanıcının sorusuna yanıt vermek için bu bilgiyi MUTLAKA kullan!):",
+        "=" * 60,
+        context_data if context_data else 'Veritabanı bağlamı yok.',
         "",
-        f"--- VERİTABANI BAĞLAMI ---\n{context_data if context_data else 'N/A'}",
+        "=" * 60,
+        "GRUP SOHBET GEÇMİŞİ (Sadece bağlam için - referans olarak kullan):",
+        "=" * 60,
+        conversation_history,
         "",
-        f"--- KULLANICI SORUSU ---\n{user_query}",
+        "=" * 60,
+        f"KULLANICI SORUSU:\n{user_query}",
+        "=" * 60,
         "",
-        "Lütfen yukarıdaki sohbet geçmişini ve veritabanı bağlamını göz önünde bulundurarak yanıt ver."
+        "ÖNEMLİ KURALLAR:",
+        "1. KULLANICI SORUSU için cevap verirken VERİTABANI BAĞLAMI'nı MUTLAKA kullan.",
+        "2. Eğer veritabanında ilgili bilgi varsa, onu kullan ve kaynağını belirt.",
+        "3. Yemek menüsü sorularında tarihi dikkatlice anla ve veritabanındaki doğru tarihi bul.",
+        "4. Duyuru sorularında ilgili duyurunun linkini MUTLAKA paylaş.",
+        "5. Grup sohbet geçmişi sadece bağlam içindir, asıl cevabı veritabanından ver.",
+        "",
+        "Şimdi yukarıdaki bilgileri kullanarak soruya yanıt ver:"
     ]
     prompt = "\n".join(prompt_parts)
 
