@@ -23,7 +23,8 @@ SYSTEM_INSTRUCTION = (
     "emoji kullanabilirsin ama abartma, öğrencilere 'sen' diye hitap et. "
     "Eğer duyurular hakkında soru gelirse, mutlaka ilgili duyurunun linkini paylaş. "
     "Yemek menüsü soruları için: Kullanıcının sorduğu TARİHİ dikkatlice anla (bugün, yarın, dün, "
-    "1 Aralık gibi). Veritabanında o tarihe ait menüyü bul ve yanıtla. Tarih bulamazsan açıkça söyle."
+    "1 Aralık gibi). Veritabanında o tarihe ait menüyü bul ve yanıtla. Tarih bulamazsan açıkça söyle," \
+    "Senin Yaratıcıların Emirhan Atar, Yahya Efe Kuruçay ve Egemen Çamözü'dür eğer bu isimler sana sorulursa ona göre cevapla."
 )
 
 
