@@ -1,24 +1,12 @@
-# backend/app/llm_engine/classifiers/base.py
-
 from abc import ABC, abstractmethod
-
+from typing import Dict, Any
 
 class IntentClassifier(ABC):
-    """
-    Abstract base class for intent classification strategies.
-    Implements the Strategy Pattern for flexible classification methods.
-    """
-
     @abstractmethod
-    async def classify(self, message: str) -> str:
+    async def classify(self, message: str) -> Dict[str, Any]:
         """
-        Classifies the user's message into one of the predefined intents.
-
-        Args:
-            message: The user's input message to classify.
-
-        Returns:
-            One of: 'dining', 'announcement', or 'general'.
+        Returns a dictionary containing:
+        - 'intent': str ('dining', 'announcement', 'general')
+        - 'params': dict (extracted entities like 'date')
         """
         pass
-
