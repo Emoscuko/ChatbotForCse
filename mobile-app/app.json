@@ -1,0 +1,26 @@
+{
+  "expo": {
+    "name": "CSE Chatbot",
+    "slug": "cse-chatbot",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "scheme": "csechatbot",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "ios": {
+      "supportsTablet": true
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#ffffff"
+      }
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "static"
+    },
+    "plugins": [
+      "expo-router"
+    ]
+  }
+}

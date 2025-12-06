@@ -1,0 +1,21 @@
+{
+  "name": "cse-whatsapp-bot",
+  "version": "1.0.0",
+  "description": "WhatsApp integration for CSE Chatbot using WPPConnect",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "@wppconnect-team/wppconnect": "^1.33.2",
+    "dotenv": "^16.3.1",
+    "mongodb": "^6.3.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  },
+  "author": "CSE Team",
+  "license": "MIT"
+}
