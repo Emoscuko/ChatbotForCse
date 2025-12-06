@@ -8,7 +8,7 @@ load_dotenv()
 class MongoWriter:
     def __init__(self):
         # It reads the same .env file as your backend!
-        uri = os.getenv("MONGO_URI", "mongodb://localhost:27017")
+        uri = os.getenv("MONGO_CONNECTION_STRING", "mongodb://localhost:27017")
         self.client = MongoClient(uri)
         self.db = self.client["ChatBotCse"] 
         
