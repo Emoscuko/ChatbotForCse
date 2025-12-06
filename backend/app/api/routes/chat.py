@@ -1,7 +1,6 @@
 # backend/app/api/routes/chat.py
 
-from datetime import datetime, date as date_type
-from typing import Optional, List, Dict
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 
