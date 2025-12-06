@@ -12,47 +12,30 @@ from app.db.mongo import db
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
+# Updated System Instruction to encourage using links
 SYSTEM_INSTRUCTION = (
     "You are a helpful assistant for Akdeniz University Computer Engineering students. "
-    "Answer in Turkish. Be concise and friendly."
+    "Answer in Turkish. Be concise and friendly. "
+    "If you find a relevant announcement in the context, ALWAYS provide its specific link."
 )
 
 
 async def _fetch_dining_context() -> str:
     """
     Fetch today's dining menu from MongoDB.
-    Simplified structure: Single list of items per day.
-    
-    Returns:
-        Formatted dining menu string or a 'not found' message.
     """
     try:
         today = date_type.today().strftime("%Y-%m-%d")
         
-        # --- DEBUG LOG BAŞLANGICI ---
-        print(f"DEBUG: Aranan Tarih: {today}")
-        print(f"DEBUG: Koleksiyon Adı: dining")
-        print(f"DEBUG: DB Var: {db.db is not None}")
-        # --- DEBUG LOG BİTİŞ ---
-        
-        # Tüm kayıtları say
-        count = await db.db["dining"].count_documents({})
-        print(f"DEBUG: Toplam dining kayıt sayısı: {count}")
-        
-        # Bugünkü kaydı ara
+        # Check if DB is connected
+        if db.db is None:
+            return "DATABASE ERROR: Database not connected."
+
         menu = await db.db["dining"].find_one({"date": today})
-        
-        # --- DEBUG LOG SONUÇ ---
-        print(f"DEBUG: Bulunan Menü: {menu}")
-        print(f"DEBUG: Menü var mı?: {menu is not None}")
-        if menu:
-            print(f"DEBUG: Menü items: {menu.get('items', [])}")
-        # -----------------------
         
         if not menu:
             return f"VERİTABANI BİLGİSİ: {today} tarihi için yemek listesi bulunamadı."
         
-        # Simplified structure: Just read the 'items' list
         items = menu.get('items', [])
         location = menu.get('location', 'Akdeniz Üniversitesi Yemekhanesi')
         
@@ -70,57 +53,45 @@ async def _fetch_dining_context() -> str:
 
 async def _fetch_announcements_context() -> str:
     """
-    Fetch the 3 most recent announcements from MongoDB.
-    
-    Returns:
-        Formatted announcements string or a 'not found' message.
+    Fetch the 10 most recent announcements from MongoDB to let AI decide relevance.
+    Includes Title and Link.
     """
     try:
+        if db.db is None:
+            return "DB Error: Not connected"
+
+        # 1. Fetch latest 10 announcements (Updated from 3)
         cursor = (
             db.db["announcements"]
             .find()
             .sort("created_at", -1)
-            .limit(3)
+            .limit(10) 
         )
-        announcements = await cursor.to_list(length=3)
+        announcements = await cursor.to_list(length=10)
         
         if not announcements:
-            return "No recent announcements."
+            return "No recent announcements found in database."
         
-        context_lines = ["Recent Announcements:"]
+        # 2. Format them for the AI Context
+        # Format: "1. [Title] (Link: url)"
+        context_lines = ["Latest 10 Announcements (Check if relevant to user query):"]
+        
         for i, ann in enumerate(announcements, 1):
-            title = ann.get("title", "N/A")
-            content = ann.get("content", "N/A")
-            source = ann.get("source", "N/A")
-            context_lines.append(
-                f"{i}. [{source}] {title}\n   {content[:100]}..."
-            )
+            title = ann.get("title", "No Title")
+            # Using 'link' field as seen in your screenshot
+            link = ann.get("link", "#")
+            
+            # Combine them so AI can see both
+            context_lines.append(f"{i}. {title} (Link: {link})")
         
         return "\n".join(context_lines)
+
     except Exception as e:
         return f"Error fetching announcements: {str(e)}"
 
 
 @router.post("/", response_model=ChatResponse)
 async def chat_endpoint(request: ChatRequest) -> ChatResponse:
-    """
-    Main chat endpoint that routes user messages to appropriate handlers.
-    
-    Flow:
-    1. Determine intent from user message (dining, announcement, or general).
-    2. Fetch relevant context from MongoDB based on intent.
-    3. Call Gemini API with system instruction, context, and user query.
-    4. Return the generated response with source attribution.
-    
-    Args:
-        request: ChatRequest containing message and optional user_id.
-    
-    Returns:
-        ChatResponse with reply and source.
-    
-    Raises:
-        HTTPException: If database or API calls fail.
-    """
     try:
         # Step 1: Determine intent
         intent = decide_intent(request.message)
@@ -129,18 +100,21 @@ async def chat_endpoint(request: ChatRequest) -> ChatResponse:
         if intent == "dining":
             context_data = await _fetch_dining_context()
         elif intent == "announcement":
+            # This now gets the top 10 items with links
             context_data = await _fetch_announcements_context()
-        else:  # general
-            context_data = "General conversation. Feel free to ask anything about Akdeniz University or Computer Engineering."
+        else:
+            context_data = "General conversation."
         
         # Step 3: Generate response from Gemini
+        # Gemini will look at the 10 items in 'context_data', compare them 
+        # to the 'request.message', and pick the right one.
         reply = await generate_response(
             system_instruction=SYSTEM_INSTRUCTION,
             user_query=request.message,
             context_data=context_data
         )
         
-        # Step 4: Return response with source
+        # Step 4: Return response
         return ChatResponse(
             reply=reply,
             source=intent
