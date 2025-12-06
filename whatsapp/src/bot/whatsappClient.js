@@ -1,7 +1,7 @@
 const wppconnect = require('@wppconnect-team/wppconnect');
 const config = require('../config');
 const messageService = require('../services/messageService');
-const aiService = require('../services/aiService');
+const backendClient = require('../services/backendClient');
 
 class WhatsAppClient {
   constructor() {
@@ -219,22 +219,36 @@ class WhatsAppClient {
           const isMentioned = this.checkBotMention(message);
           
           if (isMentioned) {
-            console.log('🎯 BOT MENTIONED! Generating AI response...');
+            console.log('🎯 BOT MENTIONED! Generating AI response via Backend API...');
             
-            // Extract the actual question (remove @mention)
-            const query = aiService.extractQuery(message.body || '');
+            // Extract the actual question (remove @mention text)
+            let query = message.body || '';
+            
+            // Remove @mentions from the query
+            query = query.replace(/@\d+/g, '').trim();
+            query = query.replace(/@csebot/gi, '').trim();
+            query = query.replace(/@cse bot/gi, '').trim();
+            query = query.replace(/@bot/gi, '').trim();
             
             if (query && query.length > 0) {
-              // Generate AI response
-              const aiResponse = await aiService.generateResponse(query, messageGroupId, senderName);
-              
-              // Send response to the group
-              await this.sendMessage(messageGroupId, aiResponse);
-              
-              // Update the message in DB with response
-              await messageService.updateWithResponse(savedMessage._id, aiResponse);
-              
-              console.log(`✅ AI response sent!`);
+              try {
+                // Call backend API instead of local AI service
+                const response = await backendClient.sendMessage(query, message.from);
+                
+                // Send response to the group
+                await this.sendMessage(messageGroupId, response.reply);
+                
+                // Update the message in DB with response
+                await messageService.updateWithResponse(savedMessage._id, response.reply);
+                
+                console.log(`✅ AI response sent! (Source: ${response.source || 'unknown'})`);
+              } catch (apiError) {
+                console.error(`❌ Backend API error: ${apiError.message}`);
+                
+                // Send error message to user
+                const errorMsg = `Üzgünüm ${senderName}, şu anda yanıt veremiyorum. Backend API'ye ulaşılamıyor. 😔`;
+                await this.sendMessage(messageGroupId, errorMsg);
+              }
             } else {
               // If only mentioned without question
               await this.sendMessage(messageGroupId, `Merhaba ${senderName}! 👋 Nasıl yardımcı olabilirim?`);

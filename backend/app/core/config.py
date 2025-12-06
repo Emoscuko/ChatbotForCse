@@ -1,5 +1,11 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Literal
+import os
+from pathlib import Path
+
+# Get the root project directory (3 levels up from this file)
+ROOT_DIR = Path(__file__).parent.parent.parent.parent
+ENV_FILE = ROOT_DIR / ".env"
 
 class Settings(BaseSettings):
     PROJECT_NAME: str = "FastAPI Project"
@@ -17,7 +23,7 @@ class Settings(BaseSettings):
     CLASSIFICATION_METHOD: Literal["ollama", "fuzzy", "hybrid"] = "hybrid"
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=str(ENV_FILE),
         env_ignore_empty=True,
         extra="ignore"
     )

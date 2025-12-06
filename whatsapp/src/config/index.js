@@ -1,4 +1,6 @@
-require('dotenv').config();
+// Load environment variables from root .env file
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 
 module.exports = {
   // MongoDB Configuration
@@ -20,6 +22,11 @@ module.exports = {
   // Gemini AI Configuration
   gemini: {
     apiKey: process.env.GEMINI_API_KEY
+  },
+
+  // Backend API Configuration
+  backend: {
+    url: process.env.BACKEND_URL || 'http://127.0.0.1:8000'
   },
 
   // WPPConnect Options
