@@ -5,7 +5,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import settings
 from app.db.mongo import connect_to_mongo, close_mongo_connection
-from app.api.routes import chat, dining ,announcements  # <--- Make sure this import is correct
+from app.api.routes import chat, dining, announcements
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -31,7 +31,7 @@ app = FastAPI(
 # Include Routers
 app.include_router(chat.router, prefix="/api", tags=["chat"])
 app.include_router(dining.router, prefix="/api")
-app.include_router(announcements.router, prefix="/api") # <--- Add this line
+app.include_router(announcements.router, prefix="/api")
 
 @app.get("/")
 async def root():

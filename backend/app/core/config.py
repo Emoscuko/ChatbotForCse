@@ -1,6 +1,5 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from typing import Literal
-import os
 from pathlib import Path
 
 # Get the root project directory (3 levels up from this file)
