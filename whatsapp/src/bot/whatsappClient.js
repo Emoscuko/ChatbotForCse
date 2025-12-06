@@ -232,8 +232,8 @@ class WhatsAppClient {
             
             if (query && query.length > 0) {
               try {
-                // Call backend API instead of local AI service
-                const response = await backendClient.sendMessage(query, message.from);
+                // Call backend API with group ID so backend can fetch conversation history
+                const response = await backendClient.sendMessage(query, messageGroupId);
                 
                 // Send response to the group
                 await this.sendMessage(messageGroupId, response.reply);

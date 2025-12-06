@@ -53,15 +53,21 @@ async def generate_response(
     system_instruction: str,
     user_query: str,
     context_data: Optional[str] = None,
+    conversation_history: Optional[str] = None,
 ) -> str:
     context_data = context_data or ""
+    conversation_history = conversation_history or "Henüz sohbet geçmişi yok."
     
     prompt_parts = [
         f"System instruction:\n{system_instruction}",
         "",
-        f"Context data:\n{context_data if context_data else 'N/A'}",
+        f"--- GRUP SOHBET GEÇMİŞİ ---\n{conversation_history}",
         "",
-        f"User query:\n{user_query}",
+        f"--- VERİTABANI BAĞLAMI ---\n{context_data if context_data else 'N/A'}",
+        "",
+        f"--- KULLANICI SORUSU ---\n{user_query}",
+        "",
+        "Lütfen yukarıdaki sohbet geçmişini ve veritabanı bağlamını göz önünde bulundurarak yanıt ver."
     ]
     prompt = "\n".join(prompt_parts)
 
