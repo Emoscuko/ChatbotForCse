@@ -10,7 +10,8 @@ python-dotenv
 
 # AI & Image Processing
 google-genai
-pillow
+pillow==10.3.0
+
 
 # Scheduling
 schedule
