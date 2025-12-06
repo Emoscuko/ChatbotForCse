@@ -6,7 +6,7 @@ const backendClient = require('../services/backendClient');
 class WhatsAppClient {
   constructor() {
     this.client = null;
-    this.targetGroupId = null;
+    this.targetGroupIds = []; // Support multiple groups
     this.botLid = null; // Bot's Linked ID for mention detection
   }
 
@@ -41,10 +41,13 @@ class WhatsAppClient {
 
       await this.setupEventHandlers();
       
-      // Check if we have a direct group ID in config
-      if (config.whatsapp.targetGroupId) {
-        this.targetGroupId = config.whatsapp.targetGroupId;
-        console.log(`🎯 Using direct group ID: ${this.targetGroupId}`);
+      // Check if we have direct group IDs in config
+      if (config.whatsapp.targetGroupIds && config.whatsapp.targetGroupIds.length > 0) {
+        this.targetGroupIds = config.whatsapp.targetGroupIds;
+        console.log(`🎯 Using ${this.targetGroupIds.length} target group(s):`);
+        this.targetGroupIds.forEach((id, index) => {
+          console.log(`   ${index + 1}. ${id}`);
+        });
       } else {
         await this.findTargetGroup();
       }
@@ -135,12 +138,13 @@ class WhatsAppClient {
       );
 
       if (targetGroup) {
-        this.targetGroupId = targetGroup.id._serialized || targetGroup.id;
-        console.log(`✅ Found target group: "${targetGroup.name}" (${this.targetGroupId})`);
+        const groupId = targetGroup.id._serialized || targetGroup.id;
+        this.targetGroupIds = [groupId];
+        console.log(`✅ Found target group: "${targetGroup.name}" (${groupId})`);
       } else {
         console.log(`⚠️ Target group "${config.whatsapp.targetGroupName}" not found in ${groups.length} groups.`);
         console.log('💡 Make sure the group name contains "CSE BOT" (case insensitive)');
-        console.log('💡 Or update TARGET_GROUP_NAME in .env file');
+        console.log('💡 Or update TARGET_GROUP_ID in .env file with comma-separated group IDs');
       }
     } catch (error) {
       console.error('❌ Error finding target group:', error.message);
@@ -201,10 +205,11 @@ class WhatsAppClient {
       console.log(`💬 Message: ${message.body?.substring(0, 100) || '[Media]'}${message.body?.length > 100 ? '...' : ''}`);
       console.log(`🕐 Time: ${new Date().toLocaleString('tr-TR')}`);
       
-      // Check if this is our target group by comparing group IDs
-      const isTargetGroup = this.targetGroupId && messageGroupId === this.targetGroupId;
+      // Check if this is one of our target groups
+      const isTargetGroup = this.targetGroupIds.includes(messageGroupId);
       
       if (isTargetGroup) {
+        console.log(`✅ Message from active group (${this.targetGroupIds.indexOf(messageGroupId) + 1}/${this.targetGroupIds.length})`);
         // Save ALL messages to MongoDB for context/learning
         const groupInfo = {
           id: messageGroupId,

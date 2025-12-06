@@ -14,7 +14,10 @@ module.exports = {
   whatsapp: {
     sessionName: process.env.SESSION_NAME || 'cse-bot-session',
     targetGroupName: process.env.TARGET_GROUP_NAME || 'CSE-3 Sohbet',
-    targetGroupId: process.env.TARGET_GROUP_ID || '',  // Direkt grup ID kullanmak için
+    // Support multiple groups - comma separated IDs
+    targetGroupIds: process.env.TARGET_GROUP_ID 
+      ? process.env.TARGET_GROUP_ID.split(',').map(id => id.trim())
+      : [],
     phoneNumber: process.env.PHONE_NUMBER || '905441188507',
     botLid: process.env.BOT_LID || ''  // Bot's Linked ID for Business accounts
   },
