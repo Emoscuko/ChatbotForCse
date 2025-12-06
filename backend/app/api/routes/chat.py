@@ -122,8 +122,8 @@ async def chat_endpoint(request: ChatRequest) -> ChatResponse:
         HTTPException: If database or API calls fail.
     """
     try:
-        # Step 1: Determine intent
-        intent = decide_intent(request.message)
+        # Step 1: Determine intent (now async)
+        intent = await decide_intent(request.message)
         
         # Step 2: Fetch context based on intent
         if intent == "dining":

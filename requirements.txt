@@ -14,14 +14,18 @@ pillow
 
 # Scheduling
 schedule
+
 # API Framework
 fastapi
 uvicorn
+pydantic-settings
 
 # Database (Async)
 motor
-dnspython
-python-dotenv
 
 # AI
-google-genai
+ollama
+
+# Fuzzy Matching
+thefuzz
+python-Levenshtein
