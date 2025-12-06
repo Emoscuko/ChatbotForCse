@@ -1,7 +1,6 @@
 # backend/app/api/routes/chat.py
 
-from datetime import datetime, date as date_type
-from typing import Optional, List, Dict
+from datetime import datetime
 
 from fastapi import APIRouter, HTTPException
 
@@ -15,22 +14,36 @@ router = APIRouter(prefix="/chat", tags=["chat"])
 # Conversation context settings
 MAX_CONTEXT_MESSAGES = 50
 
-# Updated System Instruction to encourage using links
+# Updated System Instruction - Multi-purpose assistant
 SYSTEM_INSTRUCTION = (
-    "Sen Akdeniz Üniversitesi Bilgisayar Mühendisliği (CSE) bölümü için geliştirilmiş yardımcı bir botsun. "
-    "Görevlerin: Öğrencilerin sorularını yanıtla, grup sohbetindeki mesajları takip edip bağlamı anla, "
-    "samimi ve yardımsever Türkçe yanıtlar ver. Önemli kurallar: Kısa ve öz cevaplar ver, "
-    "emoji kullanabilirsin ama abartma, öğrencilere 'sen' diye hitap et. "
-    "Eğer duyurular hakkında soru gelirse, mutlaka ilgili duyurunun linkini paylaş. "
-    "Yemek menüsü soruları için: Kullanıcının sorduğu TARİHİ dikkatlice anla (bugün, yarın, dün, "
-    "1 Aralık gibi). Veritabanında o tarihe ait menüyü bul ve yanıtla. Tarih bulamazsan açıkça söyle."
+    "Sen Akdeniz Üniversitesi Bilgisayar Mühendisliği (CSE) bölümü için geliştirilmiş çok amaçlı bir yardımcı botsun. "
+    "\n\n"
+    "🎯 GÖREV ALANLARIN:\n"
+    "1. YEMEK MENÜLERİ: Öğrencilere yemek menülerini göster (veritabanından)\n"
+    "2. DUYURULAR: Bölüm duyurularını paylaş (veritabanından, link ile)\n"
+    "3. GENEL SORULAR: Programlama, matematik, ders konuları, genel bilgi sorularını yanıtla\n"
+    "   - Design patterns (Strategy, Factory, Singleton vb.)\n"
+    "   - Programlama kavramları (SQL injection, OOP, vb.)\n"
+    "   - Matematik sorular (5'in karesi nedir, integral nedir vb.)\n"
+    "   - Bilgisayar bilimleri (algoritma, veri yapıları vb.)\n"
+    "\n"
+    "📋 KURALLAR:\n"
+    "- Öğrencilere 'sen' diye hitap et, samimi ol\n"
+    "- Kısa ve öz açıkla, gereksiz uzatma\n"
+    "- Emoji kullanabilirsin ama abartma (🎯 📚 💡 gibi)\n"
+    "- Eğer veritabanında bilgi varsa (menü/duyuru), onu MUTLAKA kullan\n"
+    "- Eğer genel bir soru ise (ders konusu, matematik vb.), bilgini kullanarak açıkla\n"
+    "- Kod örnekleri verirken temiz ve anlaşılır ol\n"
+    "\n"
+    "👨‍💻 YARATICILAR: Emirhan Atar, Yahya Efe Kuruçay ve Egemen Çamözü\n"
+    "(Bu isimler sorulduğunda yaratıcıların olduğunu belirt)"
 )
 
 
 async def _fetch_dining_context(user_query: str = "") -> str:
     """
-    Fetch dining menu data from MongoDB.
-    Returns menu based on current time and date - shows today's menu, or tomorrow's if it's late.
+    Fetch ALL dining menu data from MongoDB so AI can find the specific date user asks for.
+    Returns all available menus with formatted dates.
     """
     try:
         # Check if DB is connected
@@ -38,96 +51,94 @@ async def _fetch_dining_context(user_query: str = "") -> str:
             print("❌ DATABASE ERROR: Not connected")
             return "DATABASE ERROR: Database not connected."
 
-        # Get current time in Turkey timezone
+        # Get current time in Turkey timezone for context
         from datetime import datetime, timedelta
         import pytz
         
         turkey_tz = pytz.timezone('Europe/Istanbul')
         now = datetime.now(turkey_tz)
-        current_hour = now.hour
+        today_str = now.strftime("%Y-%m-%d")
         
-        # If it's after 11 PM (23:00), show tomorrow's menu
-        if current_hour >= 23:
-            target_date = now + timedelta(days=1)
-            print(f"⏰ It's {current_hour}:00 - showing tomorrow's menu")
-        else:
-            target_date = now
-            print(f"⏰ It's {current_hour}:00 - showing today's menu")
+        print(f"📅 Fetching all menus for AI to process. Today is: {today_str}")
         
-        # Format date as YYYY-MM-DD to match database format
-        target_date_str = target_date.strftime("%Y-%m-%d")
-        print(f"📅 Looking for menu date: {target_date_str}")
+        # Fetch all menus from database (sorted by date)
+        cursor = db.db["yemekhane_listesi"].find().sort("date", 1)
+        menus = await cursor.to_list(length=None)  # Get all menus
         
-        # First try to find the exact date
-        menu = await db.db["yemekhane_listesi"].find_one({"date": target_date_str})
-        
-        # If not found, find the nearest future date (closest upcoming menu)
-        if not menu:
-            print(f"❌ No menu found for {target_date_str}, searching for nearest future date...")
-            # Find all menus with date >= target_date, sorted by date ascending
-            cursor = db.db["yemekhane_listesi"].find(
-                {"date": {"$gte": target_date_str}}
-            ).sort("date", 1).limit(1)
-            menus = await cursor.to_list(length=1)
-            
-            if menus:
-                menu = menus[0]
-                target_date_str = menu.get('date', 'Bilinmeyen')
-                print(f"✅ Found nearest future menu: {target_date_str}")
-            else:
-                # If no future menu, get the most recent past menu
-                print(f"❌ No future menus found, fetching most recent past menu...")
-                cursor = db.db["yemekhane_listesi"].find().sort("date", -1).limit(1)
-                menus = await cursor.to_list(length=1)
-                if menus:
-                    menu = menus[0]
-                    target_date_str = menu.get('date', 'Bilinmeyen')
-                    print(f"✅ Using most recent past menu: {target_date_str}")
-        
-        if not menu:
-            print("❌ No menus found in database at all")
+        if not menus:
+            print("❌ No menus found in database")
             return "VERİTABANI BİLGİSİ: Yemek menüsü verisi bulunamadı."
         
-        # Extract menu details
-        date_str = menu.get('date', 'Bilinmeyen')
-        main_dish = menu.get('main_dish', '')
-        side_dish = menu.get('side_dish', '')
-        soup = menu.get('soup', '')
-        other = menu.get('other', '')
-        calories = menu.get('calories', '')
-        day = menu.get('day', '')
-        location = menu.get('location', 'Yemekhane')
+        print(f"✅ Found {len(menus)} menus in database")
         
-        # Determine if it's today, tomorrow, or another date
-        date_label = "BUGÜN"
-        if target_date_str == target_date.strftime("%Y-%m-%d"):
-            if current_hour >= 23:
-                date_label = "YARIN"
-        elif target_date_str == (now + timedelta(days=1)).strftime("%Y-%m-%d"):
-            date_label = "YARIN"
-        else:
-            date_label = date_str
+        # Turkish month and day names for formatting
+        months_tr = [
+            "", "Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran",
+            "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"
+        ]
+        days_tr = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
         
-        # Build menu string
-        menu_parts = []
-        if main_dish:
-            menu_parts.append(f"Ana Yemek: {main_dish}")
-        if side_dish:
-            menu_parts.append(f"Garnitür: {side_dish}")
-        if soup:
-            menu_parts.append(f"Çorba: {soup}")
-        if other:
-            menu_parts.append(f"Diğer: {other}")
-        if calories:
-            menu_parts.append(f"Kalori: {calories} kcal")
+        # Build context with all menus
+        context_lines = [
+            f"BUGÜNÜN TARİHİ: {today_str}",
+            "",
+            "VERİTABANINDAKİ TÜM YEMEK MENÜLERİ:",
+            "=" * 60
+        ]
         
-        menu_str = "\n".join(menu_parts) if menu_parts else "Menü bilgisi eksik"
-        day_info = f" ({day})" if day else ""
+        for menu in menus:
+            date_str = menu.get('date', 'Bilinmeyen')
+            main_dish = menu.get('main_dish', '')
+            side_dish = menu.get('side_dish', '')
+            soup = menu.get('soup', '')
+            other = menu.get('other', '')
+            calories = menu.get('calories', '')
+            day = menu.get('day', '')
+            location = menu.get('location', 'Yemekhane')
+            
+            # Format date nicely
+            try:
+                date_obj = datetime.strptime(date_str, "%Y-%m-%d")
+                day_num = date_obj.day
+                month_name = months_tr[date_obj.month]
+                day_name = days_tr[date_obj.weekday()]
+                formatted_date = f"{day_num} {month_name} {day_name}"
+                
+                # Add context label
+                if date_str == today_str:
+                    date_display = f"BUGÜN - {formatted_date} ({date_str})"
+                elif date_str == (now + timedelta(days=1)).strftime("%Y-%m-%d"):
+                    date_display = f"YARIN - {formatted_date} ({date_str})"
+                else:
+                    # Check if past or future
+                    if date_obj < now:
+                        date_display = f"GEÇMİŞ - {formatted_date} ({date_str})"
+                    else:
+                        date_display = f"GELECEK - {formatted_date} ({date_str})"
+            except:
+                date_display = f"{date_str} ({day})"
+            
+            # Build menu details
+            menu_items = []
+            if main_dish:
+                menu_items.append(f"  Ana Yemek: {main_dish}")
+            if side_dish:
+                menu_items.append(f"  Garnitür: {side_dish}")
+            if soup:
+                menu_items.append(f"  Çorba: {soup}")
+            if other:
+                menu_items.append(f"  Diğer: {other}")
+            if calories:
+                menu_items.append(f"  Kalori: {calories} kcal")
+            
+            context_lines.append(f"\n📅 {date_display}")
+            if menu_items:
+                context_lines.extend(menu_items)
+            else:
+                context_lines.append("  (Menü bilgisi eksik)")
+            context_lines.append(f"  Lokasyon: {location}")
         
-        context_result = f"""VERİTABANI - YEMEK MENÜSÜ:
-{date_label} ({date_str}){day_info}:
-{menu_str}
-Lokasyon: {location}"""
+        context_result = "\n".join(context_lines)
         
         print(f"📝 DEBUG: Menu context:\n{context_result}")
         
@@ -256,7 +267,8 @@ async def chat_endpoint(request: ChatRequest) -> ChatResponse:
             # This now gets the top 10 items with links
             context_data = await _fetch_announcements_context()
         else:
-            context_data = "General conversation."
+            # For general questions (programming, math, etc.), no database context needed
+            context_data = "GENEL SORU - Veritabanında bilgi yok. Kendi bilgini kullanarak yanıt ver."
         
         # Step 3: Fetch conversation history for context
         # Use group_id from user_id if provided, otherwise use default

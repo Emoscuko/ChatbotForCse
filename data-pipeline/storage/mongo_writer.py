@@ -8,7 +8,7 @@ load_dotenv()
 class MongoWriter:
     def __init__(self):
         # It reads the same .env file as your backend!
-        uri = os.getenv("MONGO_URI", "mongodb://localhost:27017")
+        uri = os.getenv("MONGO_CONNECTION_STRING", "mongodb://localhost:27017")
         self.client = MongoClient(uri)
         self.db = self.client["ChatBotCse"] 
         
@@ -39,15 +39,3 @@ class MongoWriter:
                 upsert=True
             )
         print(f"✅ Saved {len(menu_list)} menu items.")
-
-    def save_menu_item(self, menu_item: dict):
-        """Saves a single menu item."""
-        if not menu_item: return
-        
-        # Update if date exists, Insert if new
-        self.menu_collection.update_one(
-            {"date": menu_item["date"]}, 
-            {"$set": menu_item}, 
-            upsert=True
-        )
-        print(f"✅ Saved menu item for date: {menu_item['date']}")

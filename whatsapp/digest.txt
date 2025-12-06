@@ -1,0 +1,1175 @@
+Directory structure:
+└── whatsapp/
+    ├── README.md
+    ├── package.json
+    ├── .env.example
+    └── src/
+        ├── index.js
+        ├── bot/
+        │   └── whatsappClient.js
+        ├── config/
+        │   └── index.js
+        ├── database/
+        │   └── mongo.js
+        ├── services/
+        │   ├── backendClient.js
+        │   └── messageService.js
+        └── utils/
+            └── logger.js
+
+================================================
+FILE: README.md
+================================================
+# CSE WhatsApp Bot
+
+WhatsApp entegrasyonu için WPPConnect kütüphanesini kullanan Node.js servisi.
+
+## 🚀 Özellikler
+
+- ✅ WhatsApp Web üzerinden bağlantı
+- ✅ "CSE BOT" grubundaki mesajları dinleme
+- ✅ Mesajları MongoDB'ye kaydetme
+- 🔜 AI ile mesaj işleme ve yanıt verme (yakında)
+
+## 📁 Proje Yapısı
+
+```
+whatsapp/
+├── src/
+│   ├── index.js              # Ana giriş noktası
+│   ├── config/
+│   │   └── index.js          # Konfigürasyon ayarları
+│   ├── database/
+│   │   └── mongo.js          # MongoDB bağlantısı
+│   ├── services/
+│   │   └── messageService.js # Mesaj kaydetme servisi
+│   └── bot/
+│       └── whatsappClient.js # WhatsApp client
+├── tokens/                   # WhatsApp oturum verileri (git'e eklenmez)
+├── .env                      # Ortam değişkenleri (git'e eklenmez)
+├── .env.example              # Örnek ortam değişkenleri
+└── package.json
+```
+
+## 📦 Kurulum
+
+1. **Bağımlılıkları yükle:**
+   ```bash
+   cd whatsapp
+   npm install
+   ```
+
+2. **Ortam değişkenlerini ayarla:**
+   ```bash
+   cp .env.example .env
+   # .env dosyasını düzenle ve MongoDB connection string'ini ekle
+   ```
+
+3. **Botu başlat:**
+   ```bash
+   npm start
+   ```
+
+4. **QR kodu tara:**
+   - Terminal'de QR kod görünecek
+   - WhatsApp'tan QR kodu tara (Linked Devices > Link a Device)
+
+## 🔧 Konfigürasyon
+
+`.env` dosyasındaki değişkenler:
+
+| Değişken | Açıklama | Varsayılan |
+|----------|----------|------------|
+| `MONGO_CONNECTION_STRING` | MongoDB bağlantı string'i | - |
+| `MONGO_DB_NAME` | Veritabanı adı | `ChatBotCse` |
+| `SESSION_NAME` | WhatsApp oturum adı | `cse-bot-session` |
+| `TARGET_GROUP_NAME` | Dinlenecek grup adı | `CSE BOT` |
+
+## 📊 MongoDB Şeması
+
+Mesajlar `messages` collection'ına şu formatta kaydedilir:
+
+```json
+{
+  "messageId": "3EB0ABC123...",
+  "from": {
+    "number": "905441188507",
+    "name": "Egemen",
+    "isMe": false
+  },
+  "group": {
+    "id": "120363...",
+    "name": "CSE BOT"
+  },
+  "content": {
+    "type": "text",
+    "text": "Bugün yemekte ne var?",
+    "caption": null,
+    "mimetype": null,
+    "filename": null
+  },
+  "timestamp": "2025-12-06T10:30:00.000Z",
+  "quotedMessage": null,
+  "processed": false,
+  "response": null,
+  "metadata": {
+    "isForwarded": false,
+    "isFromMe": false,
+    "hasMedia": false
+  },
+  "createdAt": "2025-12-06T10:30:00.000Z",
+  "updatedAt": "2025-12-06T10:30:00.000Z"
+}
+```
+
+## 🔮 Gelecek Özellikler
+
+- [ ] AI pipeline entegrasyonu
+- [ ] Otomatik yanıt verme
+- [ ] Gemini API ile mesaj işleme
+- [ ] Rate limiting
+- [ ] Mesaj kuyruk sistemi
+
+## ⚠️ Önemli Notlar
+
+- İlk çalıştırmada QR kod taraması gerekir
+- Oturum bilgileri `tokens/` klasöründe saklanır
+- Telefon internete bağlı olmalı
+- WhatsApp Web'de başka oturum varsa çakışabilir
+
+## 🐛 Sorun Giderme
+
+**QR kod görünmüyor:**
+- `tokens/` klasörünü sil ve yeniden başlat
+
+**MongoDB bağlantı hatası:**
+- Connection string'i kontrol et
+- IP whitelist'i kontrol et
+
+**Grup bulunamıyor:**
+- Telefondaki grubun adını kontrol et
+- Bot'un gruba eklendiğinden emin ol
+
+
+================================================
+FILE: package.json
+================================================
+{
+  "name": "cse-whatsapp-bot",
+  "version": "1.0.0",
+  "description": "WhatsApp integration for CSE Chatbot using WPPConnect",
+  "main": "src/index.js",
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "nodemon src/index.js"
+  },
+  "dependencies": {
+    "@google/generative-ai": "^0.24.1",
+    "@wppconnect-team/wppconnect": "^1.33.2",
+    "axios": "^1.13.2",
+    "dotenv": "^16.3.1",
+    "mongodb": "^6.3.0"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2"
+  },
+  "author": "CSE Team",
+  "license": "MIT"
+}
+
+
+
+================================================
+FILE: .env.example
+================================================
+# MongoDB Connection String
+MONGO_CONNECTION_STRING=mongodb+srv://username:password@cluster.mongodb.net/?retryWrites=true&w=majority
+
+# MongoDB Database Name
+MONGO_DB_NAME=ChatBotCse
+
+# WhatsApp Session Name
+SESSION_NAME=cse-bot-session
+
+# Target Group Name (the group to monitor)
+TARGET_GROUP_NAME=CSE BOT
+
+# Phone Number (Bot's WhatsApp number with country code, e.g., 905551234567)
+PHONE_NUMBER=905551234567
+
+# Gemini API Key (get it from https://aistudio.google.com/)
+GEMINI_API_KEY=your_gemini_api_key_here
+
+
+
+================================================
+FILE: src/index.js
+================================================
+/**
+ * CSE WhatsApp Bot - Main Entry Point
+ * 
+ * This bot connects to WhatsApp using WPPConnect and saves
+ * messages from the "CSE BOT" group to MongoDB.
+ * 
+ * Future: Will process messages with AI and send responses.
+ */
+
+const mongo = require('./database/mongo');
+const whatsappClient = require('./bot/whatsappClient');
+const config = require('./config');
+
+// ASCII Art Banner
+const banner = `
+╔═══════════════════════════════════════════════════════════╗
+║                                                           ║
+║     ██████╗███████╗███████╗    ██████╗  ██████╗ ████████╗ ║
+║    ██╔════╝██╔════╝██╔════╝    ██╔══██╗██╔═══██╗╚══██╔══╝ ║
+║    ██║     ███████╗█████╗      ██████╔╝██║   ██║   ██║    ║
+║    ██║     ╚════██║██╔══╝      ██╔══██╗██║   ██║   ██║    ║
+║    ╚██████╗███████║███████╗    ██████╔╝╚██████╔╝   ██║    ║
+║     ╚═════╝╚══════╝╚══════╝    ╚═════╝  ╚═════╝    ╚═╝    ║
+║                                                           ║
+║           WhatsApp Integration for CSE Chatbot            ║
+║                                                           ║
+╚═══════════════════════════════════════════════════════════╝
+`;
+
+async function main() {
+  console.log(banner);
+  console.log('📱 Phone Number:', config.whatsapp.phoneNumber);
+  console.log('🎯 Target Group:', config.whatsapp.targetGroupName);
+  console.log('🗄️  Database:', config.mongo.dbName);
+  console.log('');
+
+  try {
+    // Step 1: Connect to MongoDB
+    console.log('🔌 Connecting to MongoDB...');
+    await mongo.connect();
+
+    // Step 2: Start WhatsApp Client
+    console.log('');
+    console.log('🔌 Starting WhatsApp Client...');
+    await whatsappClient.start();
+
+    // Keep the process running
+    console.log('');
+    console.log('🟢 Bot is running. Press Ctrl+C to stop.');
+
+  } catch (error) {
+    console.error('');
+    console.error('❌ Fatal Error:', error.message);
+    console.error(error.stack);
+    process.exit(1);
+  }
+}
+
+// Graceful shutdown
+process.on('SIGINT', async () => {
+  console.log('');
+  console.log('🛑 Shutting down...');
+  
+  try {
+    await whatsappClient.close();
+    await mongo.close();
+    console.log('👋 Goodbye!');
+    process.exit(0);
+  } catch (error) {
+    console.error('Error during shutdown:', error.message);
+    process.exit(1);
+  }
+});
+
+process.on('unhandledRejection', (reason, promise) => {
+  console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+});
+
+// Start the bot
+main();
+
+
+
+================================================
+FILE: src/bot/whatsappClient.js
+================================================
+const wppconnect = require('@wppconnect-team/wppconnect');
+const config = require('../config');
+const messageService = require('../services/messageService');
+const backendClient = require('../services/backendClient');
+
+class WhatsAppClient {
+  constructor() {
+    this.client = null;
+    this.targetGroupId = null;
+    this.botLid = null; // Bot's Linked ID for mention detection
+  }
+
+  /**
+   * Initialize and start the WhatsApp client
+   */
+  async start() {
+    try {
+      console.log('🚀 Starting WhatsApp Client...');
+      console.log('📱 Please scan the QR code with your phone');
+      console.log(`📞 Phone Number: ${config.whatsapp.phoneNumber}`);
+      console.log(`🎯 Target Group: "${config.whatsapp.targetGroupName}"`);
+      console.log('');
+
+      this.client = await wppconnect.create({
+        ...config.wppconnectOptions,
+        catchQR: (base64Qr, asciiQR, attempts) => {
+          console.log('═══════════════════════════════════════');
+          console.log('         SCAN QR CODE WITH PHONE       ');
+          console.log('═══════════════════════════════════════');
+          console.log(asciiQR);
+          console.log(`Attempt: ${attempts}`);
+          console.log('═══════════════════════════════════════');
+        },
+        statusFind: (statusSession, session) => {
+          console.log(`📊 Status: ${statusSession} | Session: ${session}`);
+        },
+        onLoadingScreen: (percent, message) => {
+          console.log(`⏳ Loading: ${percent}% - ${message}`);
+        }
+      });
+
+      await this.setupEventHandlers();
+      
+      // Check if we have a direct group ID in config
+      if (config.whatsapp.targetGroupId) {
+        this.targetGroupId = config.whatsapp.targetGroupId;
+        console.log(`🎯 Using direct group ID: ${this.targetGroupId}`);
+      } else {
+        await this.findTargetGroup();
+      }
+      
+      await this.getBotInfo();
+
+      console.log('');
+      console.log('✅ WhatsApp Client is ready!');
+      console.log('👂 Listening for messages...');
+      console.log('🤖 AI Pipeline: ACTIVE - Bot will respond when mentioned with @');
+      
+      return this.client;
+    } catch (error) {
+      console.error('❌ Error starting WhatsApp client:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Get bot's own info for mention detection
+   */
+  async getBotInfo() {
+    try {
+      const hostDevice = await this.client.getHostDevice();
+      console.log('📱 Host Device Info:', JSON.stringify(hostDevice, null, 2));
+      
+      // Try different ways to get bot ID
+      this.botLid = hostDevice.wid?._serialized || 
+                    hostDevice.wid?.user || 
+                    hostDevice.id?._serialized ||
+                    hostDevice.id?.user ||
+                    hostDevice.pushname;
+      
+      // Also try to get from the connection
+      if (!this.botLid || this.botLid === 'undefined') {
+        try {
+          const me = await this.client.getWid();
+          this.botLid = me._serialized || me.user || me;
+          console.log(`🤖 Bot ID from getWid: ${this.botLid}`);
+        } catch (e) {
+          console.log('⚠️ Could not get WID');
+        }
+      }
+      
+      console.log(`🤖 Bot ID: ${this.botLid}`);
+      console.log(`📞 Bot Phone: ${config.whatsapp.phoneNumber}`);
+    } catch (error) {
+      console.error('❌ Error getting bot info:', error.message);
+      // Fallback to phone number
+      this.botLid = config.whatsapp.phoneNumber;
+      console.log(`🤖 Bot ID (fallback): ${this.botLid}`);
+    }
+  }
+
+  /**
+   * Find the target group by name
+   */
+  async findTargetGroup() {
+    try {
+      // Wait a bit for sync to complete
+      await new Promise(resolve => setTimeout(resolve, 3000));
+      
+      // Try to get all chats including groups
+      let chats = [];
+      try {
+        chats = await this.client.listChats();
+      } catch (e) {
+        // Fallback to getAllChats if listChats fails
+        chats = await this.client.getAllChats();
+      }
+      
+      console.log(`📋 Found ${chats.length} total chats`);
+      
+      // Filter groups and find target
+      const groups = chats.filter(chat => chat.isGroup);
+      console.log(`📋 Found ${groups.length} groups`);
+      
+      // List all groups for debugging
+      if (groups.length > 0) {
+        console.log('📋 Available groups:');
+        groups.forEach(group => {
+          console.log(`   - "${group.name}" (${group.id?._serialized || group.id})`);
+        });
+      }
+      
+      const targetGroup = groups.find(chat => 
+        chat.name?.toLowerCase().includes(config.whatsapp.targetGroupName.toLowerCase())
+      );
+
+      if (targetGroup) {
+        this.targetGroupId = targetGroup.id._serialized || targetGroup.id;
+        console.log(`✅ Found target group: "${targetGroup.name}" (${this.targetGroupId})`);
+      } else {
+        console.log(`⚠️ Target group "${config.whatsapp.targetGroupName}" not found in ${groups.length} groups.`);
+        console.log('💡 Make sure the group name contains "CSE BOT" (case insensitive)');
+        console.log('💡 Or update TARGET_GROUP_NAME in .env file');
+      }
+    } catch (error) {
+      console.error('❌ Error finding target group:', error.message);
+    }
+  }
+
+  /**
+   * Setup event handlers for incoming messages
+   */
+  async setupEventHandlers() {
+    // Handle incoming messages
+    this.client.onMessage(async (message) => {
+      try {
+        await this.handleMessage(message);
+      } catch (error) {
+        console.error('❌ Error handling message:', error.message);
+      }
+    });
+
+    // Handle connection state changes
+    this.client.onStateChange((state) => {
+      console.log(`🔄 Connection state changed: ${state}`);
+      
+      if (state === 'CONFLICT' || state === 'UNLAUNCHED') {
+        this.client.useHere();
+      }
+    });
+
+    // Handle disconnection
+    this.client.onAnyMessage((message) => {
+      // Log all messages for debugging (optional)
+      // console.log(`📨 Any message: ${message.type} from ${message.from}`);
+    });
+  }
+
+  /**
+   * Handle incoming message
+   * - All messages are saved for context (bot learns from all messages)
+   * - Only responds when mentioned with @
+   */
+  async handleMessage(message) {
+    // Skip messages from self
+    if (message.isFromMe) return;
+    
+    // Only process group messages
+    const isGroupMessage = message.isGroupMsg;
+    
+    if (isGroupMessage) {
+      const messageGroupId = message.chatId || message.from;
+      const groupName = message.chat?.name || (this.targetGroupId === messageGroupId ? config.whatsapp.targetGroupName : messageGroupId);
+      const senderName = message.sender?.pushname || message.notifyName || 'Bilinmeyen';
+      
+      console.log('');
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      console.log(`📩 New GROUP message`);
+      console.log(`📍 Group: "${groupName}" (${messageGroupId})`);
+      console.log(`👤 From: ${senderName}`);
+      console.log(`💬 Message: ${message.body?.substring(0, 100) || '[Media]'}${message.body?.length > 100 ? '...' : ''}`);
+      console.log(`🕐 Time: ${new Date().toLocaleString('tr-TR')}`);
+      
+      // Check if this is our target group by comparing group IDs
+      const isTargetGroup = this.targetGroupId && messageGroupId === this.targetGroupId;
+      
+      if (isTargetGroup) {
+        // Save ALL messages to MongoDB for context/learning
+        const groupInfo = {
+          id: messageGroupId,
+          name: groupName
+        };
+
+        try {
+          const savedMessage = await messageService.saveMessage(message, groupInfo);
+          console.log(`💾 Saved to MongoDB (context)`);
+          
+          // Check if bot is mentioned - only then respond
+          const isMentioned = this.checkBotMention(message);
+          
+          if (isMentioned) {
+            console.log('🎯 BOT MENTIONED! Generating AI response via Backend API...');
+            
+            // Extract the actual question (remove @mention text)
+            let query = message.body || '';
+            
+            // Remove @mentions from the query
+            query = query.replace(/@\d+/g, '').trim();
+            query = query.replace(/@csebot/gi, '').trim();
+            query = query.replace(/@cse bot/gi, '').trim();
+            query = query.replace(/aideniz/gi, '').trim();  
+            query = query.replace(/@bot/gi, '').trim();
+            
+            if (query && query.length > 0) {
+              try {
+                // Call backend API with group ID so backend can fetch conversation history
+                const response = await backendClient.sendMessage(query, messageGroupId);
+                
+                // Reply to the original message (with quote)
+                await this.replyToMessage(message.id, messageGroupId, response.reply);
+                
+                // Update the message in DB with response
+                await messageService.updateWithResponse(savedMessage._id, response.reply);
+                
+                console.log(`✅ AI response sent! (Source: ${response.source || 'unknown'})`);
+              } catch (apiError) {
+                console.error(`❌ Backend API error: ${apiError.message}`);
+                
+                // Send error message to user (also as reply)
+                const errorMsg = `Üzgünüm ${senderName}, şu anda yanıt veremiyorum. Backend API'ye ulaşılamıyor. 😔`;
+                await this.replyToMessage(message.id, messageGroupId, errorMsg);
+              }
+            } else {
+              // If only mentioned without question
+              await this.replyToMessage(message.id, messageGroupId, `Merhaba ${senderName}! 👋 Nasıl yardımcı olabilirim?`);
+            }
+          } else {
+            console.log(`📚 Message stored for context (no mention)`);
+          }
+        } catch (err) {
+          console.error(`❌ Error: ${err.message}`);
+        }
+      } else {
+        console.log(`⏭️ Skipped (not target group)`);
+      }
+      console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+    }
+  }
+
+  /**
+   * Check if the message mentions the bot
+   * Checks both phone number and LID (Linked ID) formats
+   * @param {object} message - WhatsApp message
+   * @returns {boolean} True if bot is mentioned
+   */
+  checkBotMention(message) {
+    const body = message.body || '';
+    
+    // Bot identifiers to check
+    const phoneNumber = config.whatsapp.phoneNumber;  // e.g., 905441188507
+    const botLid = config.whatsapp.botLid;            // e.g., 257823179018255
+    
+    console.log(`🔍 Checking mentions - Phone: ${phoneNumber}, LID: ${botLid}`);
+    console.log(`   mentionedJidList: ${JSON.stringify(message.mentionedJidList || [])}`);
+    
+    // Check mentionedJidList (WhatsApp's native mention list)
+    if (message.mentionedJidList && message.mentionedJidList.length > 0) {
+      for (const jid of message.mentionedJidList) {
+        console.log(`   Checking JID: ${jid}`);
+        
+        // Check if phone number is in the mention
+        if (phoneNumber && jid.includes(phoneNumber)) {
+          console.log(`   ✅ Match found with phone: ${phoneNumber}`);
+          return true;
+        }
+        
+        // Check if LID is in the mention
+        if (botLid && jid.includes(botLid)) {
+          console.log(`   ✅ Match found with LID: ${botLid}`);
+          return true;
+        }
+      }
+    }
+    
+    // Check for text-based mentions in message body
+    // Pattern: @905441188507 or @257823179018255 (LID format)
+    const mentionPattern = /@(\d+)/g;
+    const mentions = body.match(mentionPattern);
+    
+    if (mentions) {
+      for (const mention of mentions) {
+        const mentionNumber = mention.replace('@', '');
+        console.log(`   Checking text mention: ${mentionNumber}`);
+        
+        // Check against phone number
+        if (phoneNumber && mentionNumber === phoneNumber) {
+          console.log(`   ✅ Text match with phone number`);
+          return true;
+        }
+        
+        // Check against bot LID
+        if (botLid && mentionNumber === botLid) {
+          console.log(`   ✅ Text match with LID`);
+          return true;
+        }
+      }
+    }
+    
+    // Also check for keyword-based mentions
+    const lowerBody = body.toLowerCase();
+    if (lowerBody.includes('@csebot') || 
+        lowerBody.includes('@cse bot') ||
+         lowerBody.includes('aideniz') ||
+        lowerBody.includes('@bot')) {
+      console.log(`   ✅ Keyword mention found`);
+      return true;
+    }
+    
+    console.log(`   ❌ No bot mention detected`);
+    return false;
+  }
+
+  /**
+   * Check if message is from the target group
+   */
+  isFromTargetGroup(message) {
+    if (!message.isGroupMsg) return false;
+    
+    // If we found the target group, check by ID
+    if (this.targetGroupId) {
+      const messageGroupId = message.chatId || message.from;
+      return messageGroupId === this.targetGroupId;
+    }
+    
+    // Otherwise, check by group name (fallback)
+    const groupName = message.chat?.name || '';
+    return groupName.toLowerCase().includes(config.whatsapp.targetGroupName.toLowerCase());
+  }
+
+  /**
+   * Send a text message (for future AI responses)
+   */
+  async sendMessage(to, text) {
+    try {
+      const result = await this.client.sendText(to, text);
+      console.log(`📤 Message sent to ${to}`);
+      return result;
+    } catch (error) {
+      console.error('❌ Error sending message:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Reply to a message (for future AI responses)
+   */
+  async replyToMessage(messageId, chatId, text) {
+    try {
+      const result = await this.client.reply(chatId, text, messageId);
+      console.log(`↩️ Replied to message ${messageId}`);
+      return result;
+    } catch (error) {
+      console.error('❌ Error replying to message:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Get connection status
+   */
+  async getStatus() {
+    if (!this.client) return 'NOT_INITIALIZED';
+    return await this.client.getConnectionState();
+  }
+
+  /**
+   * Close the client
+   */
+  async close() {
+    if (this.client) {
+      await this.client.close();
+      console.log('👋 WhatsApp client closed');
+    }
+  }
+}
+
+module.exports = new WhatsAppClient();
+
+
+
+================================================
+FILE: src/config/index.js
+================================================
+// Load environment variables from root .env file
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
+
+module.exports = {
+  // MongoDB Configuration
+  mongo: {
+    connectionString: process.env.MONGO_CONNECTION_STRING,
+    dbName: process.env.MONGO_DB_NAME || 'ChatBotCse',
+    messagesCollection: 'messages'
+  },
+
+  // WhatsApp Configuration
+  whatsapp: {
+    sessionName: process.env.SESSION_NAME || 'cse-bot-session',
+    targetGroupName: process.env.TARGET_GROUP_NAME || 'CSE-3 Sohbet',
+    targetGroupId: process.env.TARGET_GROUP_ID || '',  // Direkt grup ID kullanmak için
+    phoneNumber: process.env.PHONE_NUMBER || '905441188507',
+    botLid: process.env.BOT_LID || ''  // Bot's Linked ID for Business accounts
+  },
+
+  // Gemini AI Configuration
+  gemini: {
+    apiKey: process.env.GEMINI_API_KEY
+  },
+
+  // Backend API Configuration
+  backend: {
+    url: process.env.BACKEND_URL || 'http://127.0.0.1:8000'
+  },
+
+  // WPPConnect Options
+  wppconnectOptions: {
+    session: process.env.SESSION_NAME || 'cse-bot-session',
+    headless: true,
+    devtools: false,
+    useChrome: true,
+    debug: false,
+    logQR: true, // Show QR in terminal
+    browserArgs: [
+      '--no-sandbox',
+      '--disable-setuid-sandbox',
+      '--disable-dev-shm-usage',
+      '--disable-accelerated-2d-canvas',
+      '--no-first-run',
+      '--no-zygote',
+      '--disable-gpu'
+    ],
+    autoClose: 0, // Never auto close
+    puppeteerOptions: {
+      userDataDir: './tokens/' + (process.env.SESSION_NAME || 'cse-bot-session')
+    }
+  }
+};
+
+
+
+================================================
+FILE: src/database/mongo.js
+================================================
+const { MongoClient } = require('mongodb');
+const config = require('../config');
+
+class MongoDB {
+  constructor() {
+    this.client = null;
+    this.db = null;
+  }
+
+  async connect() {
+    try {
+      this.client = new MongoClient(config.mongo.connectionString);
+      await this.client.connect();
+      this.db = this.client.db(config.mongo.dbName);
+      
+      // Ping to verify connection
+      await this.client.db('admin').command({ ping: 1 });
+      console.log('✅ Successfully connected to MongoDB');
+      
+      return this.db;
+    } catch (error) {
+      console.error('❌ Error connecting to MongoDB:', error.message);
+      throw error;
+    }
+  }
+
+  async close() {
+    if (this.client) {
+      await this.client.close();
+      console.log('🔌 MongoDB connection closed');
+    }
+  }
+
+  getCollection(collectionName) {
+    if (!this.db) {
+      throw new Error('Database not connected. Call connect() first.');
+    }
+    return this.db.collection(collectionName);
+  }
+
+  getMessagesCollection() {
+    return this.getCollection(config.mongo.messagesCollection);
+  }
+}
+
+// Singleton instance
+const mongoInstance = new MongoDB();
+
+module.exports = mongoInstance;
+
+
+
+================================================
+FILE: src/services/backendClient.js
+================================================
+const axios = require('axios');
+const logger = require('../utils/logger');
+const config = require('../config');
+
+const BACKEND_URL = config.backend.url;
+const MAX_RETRIES = 3;
+const RETRY_DELAY = 1000; // 1 second
+
+class BackendClient {
+  constructor() {
+    this.baseURL = BACKEND_URL;
+  }
+
+  /**
+   * Send message to backend chat API
+   * @param {string} message - User message
+   * @param {string} userId - Optional user identifier
+   * @returns {Promise<{reply: string, source?: string}>}
+   */
+  async sendMessage(message, userId = null) {
+    let lastError;
+
+    for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+      try {
+        logger.info(`[BackendClient] Sending message to backend (attempt ${attempt}/${MAX_RETRIES})`);
+        
+        const response = await axios.post(
+          `${this.baseURL}/api/chat/`,
+          {
+            message: message,
+            user_id: userId
+          },
+          {
+            timeout: 30000, // 30 second timeout
+            headers: {
+              'Content-Type': 'application/json'
+            }
+          }
+        );
+
+        logger.info(`[BackendClient] Response received: ${JSON.stringify(response.data)}`);
+        return response.data; // { reply: string, source?: string }
+
+      } catch (error) {
+        lastError = error;
+        
+        if (error.code === 'ECONNREFUSED') {
+          logger.error(`[BackendClient] Backend not reachable (attempt ${attempt}/${MAX_RETRIES})`);
+        } else if (error.response) {
+          logger.error(`[BackendClient] Backend error ${error.response.status}: ${JSON.stringify(error.response.data)}`);
+        } else if (error.request) {
+          logger.error(`[BackendClient] No response from backend (attempt ${attempt}/${MAX_RETRIES})`);
+        } else {
+          logger.error(`[BackendClient] Request error: ${error.message}`);
+        }
+
+        // Don't retry on 4xx errors (client errors)
+        if (error.response && error.response.status >= 400 && error.response.status < 500) {
+          break;
+        }
+
+        // Wait before retrying (except on last attempt)
+        if (attempt < MAX_RETRIES) {
+          await this._sleep(RETRY_DELAY * attempt); // Exponential backoff
+        }
+      }
+    }
+
+    // All retries failed
+    logger.error(`[BackendClient] All ${MAX_RETRIES} attempts failed`);
+    throw new Error(`Backend API call failed after ${MAX_RETRIES} attempts: ${lastError.message}`);
+  }
+
+  /**
+   * Get dining menu from backend
+   * @returns {Promise<Object>}
+   */
+  async getDiningMenu() {
+    try {
+      const response = await axios.get(`${this.baseURL}/api/dining`, {
+        timeout: 10000
+      });
+      return response.data;
+    } catch (error) {
+      logger.error(`[BackendClient] Failed to fetch dining menu: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Get announcements from backend
+   * @returns {Promise<Array>}
+   */
+  async getAnnouncements() {
+    try {
+      const response = await axios.get(`${this.baseURL}/api/announcements`, {
+        timeout: 10000
+      });
+      return response.data;
+    } catch (error) {
+      logger.error(`[BackendClient] Failed to fetch announcements: ${error.message}`);
+      throw error;
+    }
+  }
+
+  /**
+   * Sleep for specified milliseconds
+   * @param {number} ms 
+   * @returns {Promise}
+   */
+  _sleep(ms) {
+    return new Promise(resolve => setTimeout(resolve, ms));
+  }
+}
+
+module.exports = new BackendClient();
+
+
+
+================================================
+FILE: src/services/messageService.js
+================================================
+const mongo = require('../database/mongo');
+
+/**
+ * Message Schema for MongoDB:
+ * {
+ *   _id: ObjectId (auto-generated),
+ *   messageId: string (WhatsApp message ID),
+ *   from: {
+ *     number: string (phone number),
+ *     name: string (contact name or pushname),
+ *     isMe: boolean (if sent by the bot)
+ *   },
+ *   group: {
+ *     id: string (group ID),
+ *     name: string (group name)
+ *   },
+ *   content: {
+ *     type: string (text, image, video, audio, document, sticker, location, etc.),
+ *     text: string (message body),
+ *     caption: string (for media messages),
+ *     mimetype: string (for media),
+ *     filename: string (for documents)
+ *   },
+ *   timestamp: Date,
+ *   quotedMessage: {
+ *     messageId: string,
+ *     text: string
+ *   } | null,
+ *   processed: boolean (for AI pipeline - future use),
+ *   response: {
+ *     text: string,
+ *     timestamp: Date,
+ *     success: boolean
+ *   } | null,
+ *   metadata: {
+ *     isForwarded: boolean,
+ *     isFromMe: boolean,
+ *     hasMedia: boolean
+ *   },
+ *   createdAt: Date,
+ *   updatedAt: Date
+ * }
+ */
+
+class MessageService {
+  /**
+   * Save a WhatsApp message to MongoDB
+   * @param {Object} message - WPPConnect message object
+   * @param {Object} groupInfo - Group information
+   * @returns {Promise<Object>} - Saved message document
+   */
+  async saveMessage(message, groupInfo = null) {
+    try {
+      const collection = mongo.getMessagesCollection();
+      
+      const messageDoc = {
+        messageId: message.id || message.id?._serialized,
+        from: {
+          number: message.sender?.id?.user || message.from?.split('@')[0] || 'unknown',
+          name: message.sender?.pushname || message.notifyName || 'Unknown',
+          isMe: message.fromMe || false
+        },
+        group: groupInfo ? {
+          id: groupInfo.id || message.chatId,
+          name: groupInfo.name || 'Unknown Group'
+        } : null,
+        content: {
+          type: this.getMessageType(message),
+          text: message.body || message.content || '',
+          caption: message.caption || null,
+          mimetype: message.mimetype || null,
+          filename: message.filename || null
+        },
+        timestamp: new Date(message.timestamp * 1000 || Date.now()),
+        quotedMessage: message.quotedMsg ? {
+          messageId: message.quotedMsg.id?._serialized || message.quotedMsgId,
+          text: message.quotedMsg.body || ''
+        } : null,
+        processed: false, // For future AI pipeline
+        response: null,   // Will be filled when AI responds
+        metadata: {
+          isForwarded: message.isForwarded || false,
+          isFromMe: message.fromMe || false,
+          hasMedia: message.isMedia || message.hasMedia || false
+        },
+        createdAt: new Date(),
+        updatedAt: new Date()
+      };
+
+      const result = await collection.insertOne(messageDoc);
+      
+      console.log(`💾 Message saved: ${messageDoc.content.text.substring(0, 50)}...`);
+      
+      return { ...messageDoc, _id: result.insertedId };
+    } catch (error) {
+      console.error('❌ Error saving message:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Get message type from WPPConnect message
+   */
+  getMessageType(message) {
+    if (message.isMedia || message.hasMedia) {
+      if (message.type === 'image' || message.mimetype?.startsWith('image')) return 'image';
+      if (message.type === 'video' || message.mimetype?.startsWith('video')) return 'video';
+      if (message.type === 'audio' || message.type === 'ptt') return 'audio';
+      if (message.type === 'document') return 'document';
+      if (message.type === 'sticker') return 'sticker';
+      return 'media';
+    }
+    if (message.type === 'location') return 'location';
+    if (message.type === 'vcard') return 'contact';
+    return 'text';
+  }
+
+  /**
+   * Update message with AI response (for future use)
+   */
+  async updateWithResponse(messageId, response) {
+    try {
+      const collection = mongo.getMessagesCollection();
+      
+      const result = await collection.updateOne(
+        { messageId: messageId },
+        {
+          $set: {
+            processed: true,
+            response: {
+              text: response,
+              timestamp: new Date(),
+              success: true
+            },
+            updatedAt: new Date()
+          }
+        }
+      );
+      
+      return result.modifiedCount > 0;
+    } catch (error) {
+      console.error('❌ Error updating message with response:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Get unprocessed messages (for future AI pipeline)
+   */
+  async getUnprocessedMessages(limit = 10) {
+    try {
+      const collection = mongo.getMessagesCollection();
+      
+      return await collection
+        .find({ processed: false })
+        .sort({ timestamp: 1 })
+        .limit(limit)
+        .toArray();
+    } catch (error) {
+      console.error('❌ Error fetching unprocessed messages:', error.message);
+      throw error;
+    }
+  }
+
+  /**
+   * Get messages by group
+   */
+  async getMessagesByGroup(groupId, limit = 50) {
+    try {
+      const collection = mongo.getMessagesCollection();
+      
+      return await collection
+        .find({ 'group.id': groupId })
+        .sort({ timestamp: -1 })
+        .limit(limit)
+        .toArray();
+    } catch (error) {
+      console.error('❌ Error fetching messages by group:', error.message);
+      throw error;
+    }
+  }
+}
+
+module.exports = new MessageService();
+
+
+
+================================================
+FILE: src/utils/logger.js
+================================================
+/**
+ * Simple logger utility
+ */
+
+const LOG_LEVELS = {
+  INFO: 'INFO',
+  WARN: 'WARN',
+  ERROR: 'ERROR',
+  DEBUG: 'DEBUG'
+};
+
+function formatMessage(level, message) {
+  const timestamp = new Date().toLocaleString('tr-TR');
+  return `[${timestamp}] [${level}] ${message}`;
+}
+
+function info(message) {
+  console.log(formatMessage(LOG_LEVELS.INFO, message));
+}
+
+function warn(message) {
+  console.warn(formatMessage(LOG_LEVELS.WARN, message));
+}
+
+function error(message) {
+  console.error(formatMessage(LOG_LEVELS.ERROR, message));
+}
+
+function debug(message) {
+  if (process.env.DEBUG === 'true') {
+    console.log(formatMessage(LOG_LEVELS.DEBUG, message));
+  }
+}
+
+module.exports = {
+  info,
+  warn,
+  error,
+  debug
+};
+
+
