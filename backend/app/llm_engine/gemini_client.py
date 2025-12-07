@@ -106,7 +106,11 @@ async def generate_response(
         "   - Kod yazarken temiz format kullan",
         "   - Öğrenciye hitap ederek anlat",
         "",
-        "5. Duyuru sorularında ilgili duyurunun linkini MUTLAKA paylaş.",
+        "5. DUYURU sorularında:",
+        "   - Duyuru linkini MUTLAKA paylaş",
+        "   - Link'i DÜZ METİN olarak ver (Markdown formatı kullanma: [text](url) ❌)",
+        "   - Doğru format: Link: https://example.com ✅",
+        "   - Link'ten önce açıklama yap, sonra link'i ayrı satırda ver",
         "",
         "Şimdi yukarıdaki bilgileri kullanarak soruya yanıt ver:"
     ]
