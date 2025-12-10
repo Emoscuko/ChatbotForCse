@@ -1,0 +1,40 @@
+name: Deploy to Azure VM
+
+on:
+  push:
+    branches:
+      - main # Or 'master', whichever branch you use
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy using SSH
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.VM_HOST }}
+          username: ${{ secrets.VM_USERNAME }}
+          key: ${{ secrets.VM_SSH_KEY }}
+          port: 22
+          script: |
+            # 1. Go to the project folder
+            cd ~/ChatbotForCse
+
+            # 2. Pull the latest code
+            git pull origin main
+
+            # 3. Update Python dependencies (if any changed)
+            ./backend/venv/bin/pip install -r backend/backend_requirements.txt || true
+
+            # 4. Update Node dependencies (if any changed)
+            cd whatsapp
+            npm install
+            cd ..
+
+            # 5. Restart the apps to apply changes
+            pm2 restart cse-backend
+            pm2 restart cse-whatsapp
+
+            # 6. Save the process list (optional but good practice)
+            pm2 save
