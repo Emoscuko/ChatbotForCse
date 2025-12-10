@@ -18,7 +18,7 @@ sys.path.append(parent_dir)
 from crawlers.cse_site import CseSiteCrawler
 from crawlers.dining import DiningCrawler
 from services.llm_service import PipelineLLM
-from storage.mongo_writer import MongoWriter
+from storage.mongo_writer import mongo_writer
 
 load_dotenv()
 
@@ -38,7 +38,7 @@ class DataPipeline:
     
     def __init__(self):
         try:
-            self.db_writer = MongoWriter()
+            self.db_writer = mongo_writer()
             self.crawler = CseSiteCrawler()
             self.dining_crawler = DiningCrawler()
             self.llm = PipelineLLM()

@@ -228,6 +228,42 @@ async def _fetch_announcements_context() -> str:
     except Exception as e:
         return f"Error fetching announcements: {str(e)}"
 
+async def _save_message_to_db(req: ChatRequest, role: str, content: str):
+    """
+    Helper to save message to MongoDB.
+    role: 'user' or 'assistant'
+    """
+    if db.db is None:
+        print("❌ DB not connected, skipping save.")
+        return
+
+    # Convert Unix timestamp to datetime if present, else use now
+    if req.timestamp:
+        # WhatsApp timestamp is usually in seconds
+        ts = datetime.fromtimestamp(req.timestamp)
+    else:
+        ts = datetime.utcnow()
+
+    document = {
+        "group": {
+            "id": req.group_id,
+            "name": req.group_name
+        },
+        "from": {
+            "id": req.user_id if role == 'user' else "bot",
+            "name": req.sender_name if role == 'user' else "CSE Bot"
+        },
+        "content": {
+            "text": content
+        },
+        "role": role, # 'user' or 'assistant'
+        "timestamp": ts,
+        "is_mention": req.is_mention if role == 'user' else False
+    }
+    
+    # Insert into 'messages' collection
+    await db.db["messages"].insert_one(document)
+    print(f"💾 Saved {role} message to DB.")
 
 async def _fetch_conversation_history(group_id: str, limit: int = MAX_CONTEXT_MESSAGES) -> str:
     """
@@ -279,26 +315,32 @@ async def _fetch_conversation_history(group_id: str, limit: int = MAX_CONTEXT_ME
 @router.post("/", response_model=ChatResponse)
 async def chat_endpoint(request: ChatRequest) -> ChatResponse:
     try:
-        # Step 1: Determine intent (now async)
+        # 1. ALWAYS Save the incoming User message to MongoDB (Context)
+        await _save_message_to_db(request, "user", request.message)
+
+        # 2. If the bot was NOT mentioned, we stop here.
+        if not request.is_mention:
+            return ChatResponse(should_reply=False, reply=None, source=None)
+
+        # --- LOGIC FOR GENERATING REPLY BELOW ---
+        print(f"⚡ Processing mention from {request.sender_name}...")
+
+        # 3. Determine intent
         intent = await decide_intent(request.message)
         
-        # Step 2: Fetch context based on intent
+        # 4. Fetch specific data context
         if intent == "dining":
             context_data = await _fetch_dining_context(request.message)
         elif intent == "announcement":
-            # This now gets the top 10 items with links
             context_data = await _fetch_announcements_context()
         else:
-            # For general questions (programming, math, etc.), no database context needed
-            context_data = "GENEL SORU - Veritabanında bilgi yok. Kendi bilgini kullanarak yanıt ver."
+            context_data = "GENEL SORU - Veritabanında bilgi yok."
         
-        # Step 3: Fetch conversation history for context
-        # Use group_id from user_id if provided, otherwise use default
-        group_id = request.user_id if request.user_id else "120363181527071721@g.us"
-        conversation_context = await _fetch_conversation_history(group_id)
+        # 5. Fetch conversation history
+        # We use the group_id to fetch context relevant to this chat
+        conversation_context = await _fetch_conversation_history(request.group_id or "")
         
-        # Step 4: Generate response from Gemini with conversation history
-        # Gemini will look at the context data and conversation history
+        # 6. Generate Response
         reply = await generate_response(
             system_instruction=SYSTEM_INSTRUCTION,
             user_query=request.message,
@@ -306,14 +348,17 @@ async def chat_endpoint(request: ChatRequest) -> ChatResponse:
             conversation_history=conversation_context
         )
         
-        # Step 5: Return response
+        # 7. Save the Bot's Response to MongoDB
+        await _save_message_to_db(request, "assistant", reply)
+        
+        # 8. Return to Node.js
         return ChatResponse(
             reply=reply,
-            source=intent
+            source=intent,
+            should_reply=True
         )
     
     except Exception as e:
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error processing chat request: {str(e)}"
-        )
+        print(f"❌ Error in chat endpoint: {e}")
+        # Return generic error structure if possible, or 500
+        raise HTTPException(status_code=500, detail=str(e))

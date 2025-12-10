@@ -3,13 +3,6 @@ const path = require('path');
 require('dotenv').config({ path: path.resolve(__dirname, '../../../.env') });
 
 module.exports = {
-  // MongoDB Configuration
-  mongo: {
-    connectionString: process.env.MONGO_CONNECTION_STRING,
-    dbName: process.env.MONGO_DB_NAME || 'ChatBotCse',
-    messagesCollection: 'messages'
-  },
-
   // WhatsApp Configuration
   whatsapp: {
     sessionName: process.env.SESSION_NAME || 'cse-bot-session',
@@ -20,11 +13,6 @@ module.exports = {
       : [],
     phoneNumber: process.env.PHONE_NUMBER || '905441188507',
     botLid: process.env.BOT_LID || ''  // Bot's Linked ID for Business accounts
-  },
-
-  // Gemini AI Configuration
-  gemini: {
-    apiKey: process.env.GEMINI_API_KEY
   },
 
   // Backend API Configuration

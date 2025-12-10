@@ -14,6 +14,7 @@ class MongoWriter:
         
         self.announcements_collection = self.db["cse_akdeniz_announcements"]
         self.menu_collection = self.db["yemekhane_listesi"]
+        print("🔌 MongoDB Connection Initialized")
 
     def is_exists(self, link):
         return self.announcements_collection.find_one({"link": link}) is not None
@@ -39,3 +40,8 @@ class MongoWriter:
                 upsert=True
             )
         print(f"✅ Saved {len(menu_list)} menu items.")
+
+# --- SINGLETON INSTANCE ---
+# Create the instance here. 
+# When other files import 'mongo_writer', they use this pre-connected object.
+mongo_writer = MongoWriter()

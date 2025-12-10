@@ -4,7 +4,7 @@ const config = require('../config');
 
 const BACKEND_URL = config.backend.url;
 const MAX_RETRIES = 3;
-const RETRY_DELAY = 1000; // 1 second
+const RETRY_DELAY = 1000;
 
 class BackendClient {
   constructor() {
@@ -12,102 +12,58 @@ class BackendClient {
   }
 
   /**
-   * Send message to backend chat API
-   * @param {string} message - User message
-   * @param {string} userId - Optional user identifier
-   * @returns {Promise<{reply: string, source?: string}>}
+   * Send full message context to backend.
+   * Backend will save history and decide if a reply is needed.
    */
-  async sendMessage(message, userId = null) {
+  async sendMessage(context) {
     let lastError;
+
+    // Map JS camelCase to Python snake_case
+    const payload = {
+        message: context.message,
+        user_id: context.userId,
+        sender_name: context.senderName,
+        group_id: context.groupId,
+        group_name: context.groupName,
+        timestamp: context.timestamp,
+        is_mention: context.isMention
+    };
 
     for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
       try {
-        logger.info(`[BackendClient] Sending message to backend (attempt ${attempt}/${MAX_RETRIES})`);
-        
         const response = await axios.post(
           `${this.baseURL}/api/chat/`,
+          payload,
           {
-            message: message,
-            user_id: userId
-          },
-          {
-            timeout: 30000, // 30 second timeout
-            headers: {
-              'Content-Type': 'application/json'
-            }
+            timeout: 30000,
+            headers: { 'Content-Type': 'application/json' }
           }
         );
 
-        logger.info(`[BackendClient] Response received: ${JSON.stringify(response.data)}`);
-        return response.data; // { reply: string, source?: string }
+        return response.data; // { reply: "...", should_reply: true/false }
 
       } catch (error) {
         lastError = error;
         
         if (error.code === 'ECONNREFUSED') {
-          logger.error(`[BackendClient] Backend not reachable (attempt ${attempt}/${MAX_RETRIES})`);
-        } else if (error.response) {
-          logger.error(`[BackendClient] Backend error ${error.response.status}: ${JSON.stringify(error.response.data)}`);
-        } else if (error.request) {
-          logger.error(`[BackendClient] No response from backend (attempt ${attempt}/${MAX_RETRIES})`);
+            logger.error(`[BackendClient] Backend unreachable`);
         } else {
-          logger.error(`[BackendClient] Request error: ${error.message}`);
+            logger.error(`[BackendClient] Error: ${error.message}`);
         }
 
-        // Don't retry on 4xx errors (client errors)
+        // Don't retry on 4xx errors
         if (error.response && error.response.status >= 400 && error.response.status < 500) {
           break;
         }
-
-        // Wait before retrying (except on last attempt)
+        
         if (attempt < MAX_RETRIES) {
-          await this._sleep(RETRY_DELAY * attempt); // Exponential backoff
+          await this._sleep(RETRY_DELAY * attempt);
         }
       }
     }
-
-    // All retries failed
-    logger.error(`[BackendClient] All ${MAX_RETRIES} attempts failed`);
-    throw new Error(`Backend API call failed after ${MAX_RETRIES} attempts: ${lastError.message}`);
+    throw new Error(`Backend API call failed: ${lastError.message}`);
   }
 
-  /**
-   * Get dining menu from backend
-   * @returns {Promise<Object>}
-   */
-  async getDiningMenu() {
-    try {
-      const response = await axios.get(`${this.baseURL}/api/dining`, {
-        timeout: 10000
-      });
-      return response.data;
-    } catch (error) {
-      logger.error(`[BackendClient] Failed to fetch dining menu: ${error.message}`);
-      throw error;
-    }
-  }
-
-  /**
-   * Get announcements from backend
-   * @returns {Promise<Array>}
-   */
-  async getAnnouncements() {
-    try {
-      const response = await axios.get(`${this.baseURL}/api/announcements`, {
-        timeout: 10000
-      });
-      return response.data;
-    } catch (error) {
-      logger.error(`[BackendClient] Failed to fetch announcements: ${error.message}`);
-      throw error;
-    }
-  }
-
-  /**
-   * Sleep for specified milliseconds
-   * @param {number} ms 
-   * @returns {Promise}
-   */
   _sleep(ms) {
     return new Promise(resolve => setTimeout(resolve, ms));
   }

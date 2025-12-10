@@ -1,14 +1,10 @@
 /**
  * CSE WhatsApp Bot - Main Entry Point
- * 
- * This bot connects to WhatsApp using WPPConnect and saves
- * messages from the "CSE BOT" group to MongoDB.
- * 
- * Future: Will process messages with AI and send responses.
+ * * This bot connects to WhatsApp using WPPConnect and forwards
+ * messages to the Python Backend API for processing.
  */
 
-const mongo = require('./database/mongo');
-const whatsappClient = require('./bot/whatsappClient');
+const whatsappClient = require('./client/whatsappClient');
 const config = require('./config');
 
 // ASCII Art Banner
@@ -31,16 +27,11 @@ async function main() {
   console.log(banner);
   console.log('📱 Phone Number:', config.whatsapp.phoneNumber);
   console.log('🎯 Target Group:', config.whatsapp.targetGroupName);
-  console.log('🗄️  Database:', config.mongo.dbName);
+  console.log('🔗 Backend URL:', config.backend.url);
   console.log('');
 
   try {
-    // Step 1: Connect to MongoDB
-    console.log('🔌 Connecting to MongoDB...');
-    await mongo.connect();
-
-    // Step 2: Start WhatsApp Client
-    console.log('');
+    // Start WhatsApp Client
     console.log('🔌 Starting WhatsApp Client...');
     await whatsappClient.start();
 
@@ -63,7 +54,6 @@ process.on('SIGINT', async () => {
   
   try {
     await whatsappClient.close();
-    await mongo.close();
     console.log('👋 Goodbye!');
     process.exit(0);
   } catch (error) {
