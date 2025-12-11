@@ -6,14 +6,17 @@ from .classifiers.base import IntentClassifier
 from .classifiers.ollama_classifier import OllamaClassifier
 from .classifiers.fuzzy_classifier import FuzzyClassifier
 from .classifiers.hybrid_classifier import HybridClassifier
-from .clients.ollama_client import OllamaClient
+
+# Import the Singleton Client instance
+from .clients.ollama_client import ollama_client 
+
 from app.core.config import settings
 
 
 logger = logging.getLogger(__name__)
 
 
-# Singleton instance
+# Singleton instance for the Strategy (Classifier)
 _classifier_instance: Optional[IntentClassifier] = None
 
 
@@ -35,13 +38,8 @@ def get_classifier() -> IntentClassifier:
 
     if method == "ollama":
         # Pure Ollama classifier
-        client = OllamaClient(
-            base_url=settings.OLLAMA_BASE_URL,
-            model=settings.OLLAMA_MODEL,
-            timeout=settings.OLLAMA_TIMEOUT,
-            temperature=settings.OLLAMA_TEMPERATURE,
-        )
-        _classifier_instance = OllamaClassifier(client)
+        # We inject the singleton client here
+        _classifier_instance = OllamaClassifier(client=ollama_client)
         logger.info("Using OllamaClassifier")
 
     elif method == "fuzzy":
@@ -51,17 +49,16 @@ def get_classifier() -> IntentClassifier:
 
     elif method == "hybrid":
         # Hybrid: Ollama with fuzzy fallback
-        ollama_client = OllamaClient(
-            base_url=settings.OLLAMA_BASE_URL,
-            model=settings.OLLAMA_MODEL,
-            timeout=settings.OLLAMA_TIMEOUT,
-            temperature=settings.OLLAMA_TEMPERATURE,
-        )
-        ollama_classifier = OllamaClassifier(ollama_client)
-        fuzzy_classifier = FuzzyClassifier(threshold=80)
+        
+        # 1. Create the sub-strategies
+        # We reuse the SAME singleton client, saving resources.
+        primary_strategy = OllamaClassifier(client=ollama_client)
+        fallback_strategy = FuzzyClassifier(threshold=80)
+        
+        # 2. Compose them into the Hybrid Strategy
         _classifier_instance = HybridClassifier(
-            ollama_classifier=ollama_classifier,
-            fuzzy_classifier=fuzzy_classifier,
+            ollama_classifier=primary_strategy,
+            fuzzy_classifier=fallback_strategy,
             ollama_timeout=5.0,
         )
         logger.info("Using HybridClassifier")

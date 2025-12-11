@@ -4,7 +4,7 @@ import logging
 from typing import Optional, Dict, Any
 import ollama
 from ollama import ResponseError
-
+from app.core.config import settings  # <--- IMPORT SETTINGS
 
 logger = logging.getLogger(__name__)
 
@@ -54,11 +54,6 @@ class OllamaClient:
 
         Returns:
             Generated text response
-
-        Raises:
-            ResponseError: If Ollama API returns an error
-            TimeoutError: If request exceeds timeout
-            Exception: For other unexpected errors
         """
         try:
             # Merge default options with provided options
@@ -84,6 +79,7 @@ class OllamaClient:
             logger.debug(f"Sending request to Ollama: {self.model}")
 
             # Make synchronous call (Ollama Python SDK doesn't support async natively)
+            # In a high-load production app, you might wrap this in run_in_executor
             response = self.client.generate(**request_params)
 
             # Extract response text
@@ -106,15 +102,21 @@ class OllamaClient:
     def check_health(self) -> bool:
         """
         Check if Ollama server is reachable.
-
-        Returns:
-            True if server is healthy, False otherwise
         """
         try:
-            # Try to list models as a health check
             self.client.list()
             return True
         except Exception as e:
             logger.error(f"Ollama health check failed: {e}")
             return False
 
+
+# --- SINGLETON INSTANCE ---
+# We create a shared instance here using the global settings.
+# This ensures we don't re-read config or re-initialize the library repeatedly.
+ollama_client = OllamaClient(
+    base_url=settings.OLLAMA_BASE_URL,
+    model=settings.OLLAMA_MODEL,
+    timeout=settings.OLLAMA_TIMEOUT,
+    temperature=settings.OLLAMA_TEMPERATURE,
+)

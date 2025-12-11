@@ -69,4 +69,29 @@ class BackendClient {
   }
 }
 
+// --- SINGLETON IMPLEMENTATION ---
+// By exporting 'new BackendClient()' instead of the class itself, we ensure:
+// 1. Node.js executes the constructor only ONCE (when the file is first required).
+// 2. Node.js caches this specific object instance.
+// 3. Every other file in your app gets this exact same instance.
 module.exports = new BackendClient();
+
+/*
+  Why is using a Singleton important here?
+Memory Efficiency: Without a Singleton, every time you 
+imported this file to send a message, you would create 
+a new BackendClient object in memory. While small, doing 
+this thousands of times adds unnecessary work for the Garbage 
+Collector. A Singleton ensures only one object exists for the 
+entire lifetime of the app.
+
+Shared Configuration: It ensures consistency. Every part of 
+your application (the bot listener, the cron jobs, the API routes) 
+uses the exact same client with the exact same BACKEND_URL.
+
+Connection Optimization (Critical for HTTP): If you later upgrade 
+this code to use a custom Axios instance (e.g., to enable "Keep-Alive" 
+or persistent TCP connections), a Singleton is mandatory. If you didn't use 
+a Singleton, you would open a brand new TCP handshake for every single chat 
+message, which would significantly slow down your bot.
+*/
