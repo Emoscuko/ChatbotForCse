@@ -5,17 +5,16 @@ from app.models.schemas import ChatRequest, ChatResponse
 from app.llm_engine.classifier import decide_intent
 from app.llm_engine.gemini_client import generate_response
 
-# --- IMPORT SERVICE FUNCTIONS (The Repository/Service Pattern) ---
+# --- CHANGED: Import the Strategy Factory instead of individual service functions ---
+from app.strategies.context_strategies import get_context_strategy
 from app.services.chat_service import (
-    fetch_dining_context,
-    fetch_announcements_context,
     fetch_conversation_history,
     save_message_to_db
 )
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
-# System Instruction (Kept here as it's specific to the 'Controller' logic)
+# System Instruction
 SYSTEM_INSTRUCTION = (
     "Sen Akdeniz Üniversitesi Bilgisayar Mühendisliği (CSE) bölümü için geliştirilmiş çok amaçlı bir yardımcı botsun. "
     "\n\n"
@@ -42,7 +41,7 @@ SYSTEM_INSTRUCTION = (
 @router.post("/", response_model=ChatResponse)
 async def chat_endpoint(request: ChatRequest) -> ChatResponse:
     try:
-        # 1. Save User Message (Delegated to Service)
+        # 1. Save User Message
         await save_message_to_db(request, "user", request.message)
 
         # 2. Check Mention
@@ -51,21 +50,18 @@ async def chat_endpoint(request: ChatRequest) -> ChatResponse:
 
         print(f"⚡ Processing mention from {request.sender_name}...")
 
-        # 3. Determine Intent (Delegated to Strategy Pattern)
+        # 3. Determine Intent
         intent = await decide_intent(request.message)
         
-        # 4. Fetch Context (Delegated to Service)
-        if intent == "dining":
-            context_data = await fetch_dining_context(request.message)
-        elif intent == "announcement":
-            context_data = await fetch_announcements_context()
-        else:
-            context_data = "GENEL SORU - Veritabanında bilgi yok."
+        # 4. Fetch Context (STRATEGY PATTERN APPLIED)
+        # We no longer use if-elif-else here. We just ask the factory for the strategy.
+        strategy = get_context_strategy(intent)
+        context_data = await strategy.fetch(request.message)
         
-        # 5. Fetch History (Delegated to Service)
+        # 5. Fetch History
         conversation_context = await fetch_conversation_history(request.group_id or "")
         
-        # 6. Generate Response (Delegated to Facade)
+        # 6. Generate Response
         reply = await generate_response(
             system_instruction=SYSTEM_INSTRUCTION,
             user_query=request.message,
@@ -73,7 +69,7 @@ async def chat_endpoint(request: ChatRequest) -> ChatResponse:
             conversation_history=conversation_context
         )
         
-        # 7. Save Bot Response (Delegated to Service)
+        # 7. Save Bot Response
         await save_message_to_db(request, "assistant", reply)
         
         return ChatResponse(

@@ -6,19 +6,30 @@ from .classifiers.base import IntentClassifier
 from .classifiers.ollama_classifier import OllamaClassifier
 from .classifiers.fuzzy_classifier import FuzzyClassifier
 from .classifiers.hybrid_classifier import HybridClassifier
-
-# Import the Singleton Client instance
 from .clients.ollama_client import ollama_client 
-
 from app.core.config import settings
 
-
 logger = logging.getLogger(__name__)
-
 
 # Singleton instance for the Strategy (Classifier)
 _classifier_instance: Optional[IntentClassifier] = None
 
+# ==============================================================================
+# 🏭 WHY USE THE FACTORY PATTERN HERE?
+# ==============================================================================
+# 1. NECESSITY (Runtime Decision): 
+#    We don't know which classifier we need until the app starts and reads the 
+#    'CLASSIFICATION_METHOD' from the .env file. The Factory handles this 
+#    runtime decision logic so the rest of the app doesn't have to check 
+#    env variables every time it wants to classify a message.
+#
+# 2. USEFULNESS (Encapsulation of Complexity):
+#    Creating a 'HybridClassifier' is hard. It requires instantiating an 
+#    OllamaClassifier AND a FuzzyClassifier first, then wiring them together.
+#    Without this Factory, your 'routes/chat.py' would need to know all these 
+#    details. If you changed the timeout from 5s to 10s, you'd have to edit 
+#    the route file. Here, the complexity is hidden inside 'get_classifier'.
+# ==============================================================================
 
 def get_classifier() -> IntentClassifier:
     """
@@ -36,22 +47,25 @@ def get_classifier() -> IntentClassifier:
     method = settings.CLASSIFICATION_METHOD
     logger.info(f"Initializing classifier with method: {method}")
 
+    # --- FACTORY LOGIC START ---
     if method == "ollama":
-        # Pure Ollama classifier
-        # We inject the singleton client here
+        # USEFULNESS: Dependency Injection is handled here.
+        # The route doesn't need to know that OllamaClassifier needs a 'client'.
         _classifier_instance = OllamaClassifier(client=ollama_client)
         logger.info("Using OllamaClassifier")
 
     elif method == "fuzzy":
-        # Pure fuzzy matching classifier
+        # USEFULNESS: Configuration is centralized.
+        # If we want to change the threshold to 90, we change it in ONE place here.
         _classifier_instance = FuzzyClassifier(threshold=80)
         logger.info("Using FuzzyClassifier")
 
     elif method == "hybrid":
-        # Hybrid: Ollama with fuzzy fallback
+        # NECESSITY: Complex Construction.
+        # This object cannot be created with a simple constructor call.
+        # The Factory assembles the "parts" (primary & fallback) into the final "product".
         
         # 1. Create the sub-strategies
-        # We reuse the SAME singleton client, saving resources.
         primary_strategy = OllamaClassifier(client=ollama_client)
         fallback_strategy = FuzzyClassifier(threshold=80)
         
@@ -64,11 +78,14 @@ def get_classifier() -> IntentClassifier:
         logger.info("Using HybridClassifier")
 
     else:
-        # Default to fuzzy if invalid method
+        # USEFULNESS: Fail-safe defaults.
+        # If the config is broken, the Factory ensures the app doesn't crash
+        # but instead returns a safe default (Fuzzy).
         logger.warning(
             f"Invalid classification method '{method}', defaulting to fuzzy"
         )
         _classifier_instance = FuzzyClassifier(threshold=80)
+    # --- FACTORY LOGIC END ---
 
     return _classifier_instance
 
@@ -76,23 +93,17 @@ def get_classifier() -> IntentClassifier:
 async def decide_intent(message: str) -> str:
     """
     Public API for intent classification.
-    Determines intent based on configured classification strategy.
-
-    Args:
-        message: The user's message/query.
-
-    Returns:
-        'dining', 'announcement', or 'general'.
+    
+    WHY THIS IS GOOD DESIGN:
+    The client code (this function) relies on the ABSTRACTION (get_classifier),
+    not the CONCRETE implementation. It doesn't care if it's getting an 
+    Ollama or Fuzzy object, as long as it has a .classify() method.
     """
     classifier = get_classifier()
     return await classifier.classify(message)
 
 
 def reset_classifier() -> None:
-    """
-    Reset the classifier singleton.
-    Useful for testing or switching strategies at runtime.
-    """
     global _classifier_instance
     _classifier_instance = None
     logger.info("Classifier instance reset")
