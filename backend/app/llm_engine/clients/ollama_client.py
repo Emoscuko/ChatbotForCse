@@ -1,10 +1,11 @@
 # backend/app/llm_engine/clients/ollama_client.py
 
 import logging
+import threading
 from typing import Optional, Dict, Any
 import ollama
 from ollama import ResponseError
-from app.core.config import settings  # <--- IMPORT SETTINGS
+from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
@@ -111,12 +112,61 @@ class OllamaClient:
             return False
 
 
-# --- SINGLETON INSTANCE ---
-# We create a shared instance here using the global settings.
-# This ensures we don't re-read config or re-initialize the library repeatedly.
-ollama_client = OllamaClient(
-    base_url=settings.OLLAMA_BASE_URL,
-    model=settings.OLLAMA_MODEL,
-    timeout=settings.OLLAMA_TIMEOUT,
-    temperature=settings.OLLAMA_TEMPERATURE,
-)
+# ==============================================================================
+# 🔒 THREAD-SAFE LAZY SINGLETON
+# ==============================================================================
+# We use lazy initialization instead of creating the instance at import time.
+# 
+# WHY THIS IS BETTER:
+# 1. Test Friendly: Unit tests can import this module without connecting to Ollama
+# 2. Fail-Safe: Application can start even if Ollama is temporarily unavailable
+# 3. Thread-Safe: Double-check locking prevents race conditions
+# 4. Configurable: Settings are only read when actually needed
+# ==============================================================================
+
+_ollama_client_instance: Optional[OllamaClient] = None
+_ollama_client_lock = threading.Lock()
+
+
+def get_ollama_client() -> OllamaClient:
+    """
+    Factory function for lazy, thread-safe OllamaClient singleton.
+    
+    The client is only created on the first call, not at import time.
+    This makes the module testable and prevents import-time side effects.
+    
+    Returns:
+        Configured OllamaClient singleton instance
+        
+    Thread Safety:
+        Uses double-check locking pattern to ensure only one instance is created.
+    """
+    global _ollama_client_instance
+    
+    # Fast path: if already initialized, return immediately
+    if _ollama_client_instance is not None:
+        return _ollama_client_instance
+    
+    # Slow path: acquire lock and initialize
+    with _ollama_client_lock:
+        # Double-check: another thread might have initialized while we waited
+        if _ollama_client_instance is None:
+            _ollama_client_instance = OllamaClient(
+                base_url=settings.OLLAMA_BASE_URL,
+                model=settings.OLLAMA_MODEL,
+                timeout=settings.OLLAMA_TIMEOUT,
+                temperature=settings.OLLAMA_TEMPERATURE,
+            )
+    
+    return _ollama_client_instance
+
+
+def reset_ollama_client() -> None:
+    """
+    Reset the OllamaClient singleton instance.
+    Useful for testing or reconfiguration.
+    """
+    global _ollama_client_instance
+    with _ollama_client_lock:
+        _ollama_client_instance = None
+    logger.info("OllamaClient instance reset")
