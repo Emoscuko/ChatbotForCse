@@ -1,6 +1,7 @@
 # backend/app/services/chat_service.py
 
 from datetime import datetime, timedelta
+from typing import List, Dict, Any
 import pytz
 from app.db.mongo import db
 from app.models.schemas import ChatRequest
@@ -80,6 +81,56 @@ async def fetch_dining_context(user_query: str = "") -> str:
     except Exception as e:
         print(f"❌ Error fetching dining context: {e}")
         return f"Error fetching dining menu: {str(e)}"
+
+
+# ==============================================================================
+# 📦 RAW DATA FUNCTIONS (For Strategy Pattern)
+# ==============================================================================
+# These functions return raw MongoDB documents as List[Dict].
+# The Strategy classes are responsible for formatting this data for LLM.
+# This follows the principle: "Service fetches data, Strategy formats it."
+# ==============================================================================
+
+async def fetch_dining_data_raw() -> List[Dict[str, Any]]:
+    """
+    Fetch ALL dining menu data from MongoDB as raw documents.
+    
+    Returns:
+        List of menu documents with keys: date, main_dish, side_dish, 
+        soup, other, calories, location
+    """
+    try:
+        if db.db is None:
+            return []
+        
+        cursor = db.db["yemekhane_listesi"].find().sort("date", 1)
+        menus = await cursor.to_list(length=None)
+        return menus if menus else []
+        
+    except Exception as e:
+        print(f"❌ Error fetching raw dining data: {e}")
+        return []
+
+
+async def fetch_announcements_data_raw() -> List[Dict[str, Any]]:
+    """
+    Fetch recent announcements from MongoDB as raw documents.
+    
+    Returns:
+        List of announcement documents with keys: title, content, 
+        link, created_at
+    """
+    try:
+        if db.db is None:
+            return []
+        
+        cursor = db.db["cse_akdeniz_announcements"].find().sort("created_at", -1).limit(30)
+        announcements = await cursor.to_list(length=30)
+        return announcements if announcements else []
+        
+    except Exception as e:
+        print(f"❌ Error fetching raw announcements data: {e}")
+        return []
 
 
 async def fetch_announcements_context() -> str:

@@ -1,8 +1,17 @@
 # backend/app/llm_engine/classifier.py
+# ==============================================================================
+# 🏭 CLASSIFIER FACTORY with SINGLETON CACHING
+# ==============================================================================
+# This module combines Factory and Singleton patterns:
+# - Factory: Determines WHICH classifier to create based on configuration
+# - Singleton: Caches the instance to avoid expensive re-initialization
+#
+# OCP COMPLIANT: Uses Dictionary Map instead of if-elif chains
+# ==============================================================================
 
 import logging
 import threading
-from typing import Optional
+from typing import Optional, Callable
 from .classifiers.base import IntentClassifier
 from .classifiers.ollama_classifier import OllamaClassifier
 from .classifiers.fuzzy_classifier import FuzzyClassifier
@@ -13,105 +22,115 @@ from app.core.config import settings
 logger = logging.getLogger(__name__)
 
 # ==============================================================================
-# 🔒 THREAD-SAFE SINGLETON PATTERN
+# 🔒 THREAD-SAFE SINGLETON STATE
 # ==============================================================================
-# We use a Lock with double-check locking to prevent race conditions.
-# This ensures only ONE classifier instance is created, even under high load.
-#
-# WHY DOUBLE-CHECK LOCKING?
-# 1. First check (without lock): Fast path for the common case
-# 2. Lock acquisition: Only needed during initialization
-# 3. Second check (with lock): Prevents duplicate creation if two threads
-#    passed the first check simultaneously
-# ==============================================================================
-
 _classifier_instance: Optional[IntentClassifier] = None
 _classifier_lock = threading.Lock()
 
 
 # ==============================================================================
-# 🏭 WHY USE THE FACTORY PATTERN HERE?
+# 🏭 FACTORY FUNCTIONS (One per classifier type)
 # ==============================================================================
-# 1. NECESSITY (Runtime Decision): 
-#    We don't know which classifier we need until the app starts and reads the 
-#    'CLASSIFICATION_METHOD' from the .env file. The Factory handles this 
-#    runtime decision logic so the rest of the app doesn't have to check 
-#    env variables every time it wants to classify a message.
-#
-# 2. USEFULNESS (Encapsulation of Complexity):
-#    Creating a 'HybridClassifier' is hard. It requires instantiating an 
-#    OllamaClassifier AND a FuzzyClassifier first, then wiring them together.
-#    Without this Factory, your 'routes/chat.py' would need to know all these 
-#    details. If you changed the timeout from 5s to 10s, you'd have to edit 
-#    the route file. Here, the complexity is hidden inside 'get_classifier'.
+# Each function encapsulates the construction logic for its classifier.
+# This makes adding new classifiers trivial: just add a function + map entry.
 # ==============================================================================
 
+def _create_ollama_classifier() -> IntentClassifier:
+    """
+    Factory function for OllamaClassifier.
+    Handles dependency injection of the Ollama client.
+    """
+    logger.info("Creating OllamaClassifier")
+    return OllamaClassifier(client=get_ollama_client())
+
+
+def _create_fuzzy_classifier() -> IntentClassifier:
+    """
+    Factory function for FuzzyClassifier.
+    Uses threshold from settings.
+    """
+    logger.info(f"Creating FuzzyClassifier with threshold={settings.FUZZY_THRESHOLD}")
+    return FuzzyClassifier(threshold=settings.FUZZY_THRESHOLD)
+
+
+def _create_hybrid_classifier() -> IntentClassifier:
+    """
+    Factory function for HybridClassifier.
+    Composes Ollama (primary) + Fuzzy (fallback) into a single strategy.
+    """
+    logger.info("Creating HybridClassifier")
+    primary = OllamaClassifier(client=get_ollama_client())
+    fallback = FuzzyClassifier(threshold=settings.FUZZY_THRESHOLD)
+    return HybridClassifier(
+        ollama_classifier=primary,
+        fuzzy_classifier=fallback,
+        ollama_timeout=5.0,
+    )
+
+
+# ==============================================================================
+# 📋 CLASSIFIER REGISTRY (OCP-Compliant Map)
+# ==============================================================================
+# To add a new classifier:
+#   1. Create a factory function above
+#   2. Add an entry to this map
+# No modification of get_classifier() needed!
+# ==============================================================================
+CLASSIFIER_MAP: dict[str, Callable[[], IntentClassifier]] = {
+    "ollama": _create_ollama_classifier,
+    "fuzzy": _create_fuzzy_classifier,
+    "hybrid": _create_hybrid_classifier,
+}
+
+
+# ==============================================================================
+# 🏭 MAIN FACTORY + SINGLETON ACCESSOR
+# ==============================================================================
 def get_classifier() -> IntentClassifier:
     """
-    Factory function to get the appropriate classifier based on configuration.
+    Get the appropriate classifier based on configuration.
     Uses singleton pattern with thread-safe lazy initialization.
 
+    OCP Compliance:
+        Uses CLASSIFIER_MAP instead of if-elif chains.
+        Adding new classifiers only requires:
+        1. A factory function
+        2. A map entry
+        
     Returns:
-        Configured IntentClassifier instance
+        Configured IntentClassifier instance (cached)
         
     Thread Safety:
-        Uses double-check locking pattern to ensure only one instance is created
-        even when multiple threads call this function simultaneously.
+        Uses double-check locking pattern.
     """
     global _classifier_instance
 
-    # Fast path: if already initialized, return immediately (no lock needed)
+    # Fast path: already initialized
     if _classifier_instance is not None:
         return _classifier_instance
 
     # Slow path: acquire lock and initialize
     with _classifier_lock:
-        # Double-check: another thread might have initialized while we waited
+        # Double-check after acquiring lock
         if _classifier_instance is not None:
             return _classifier_instance
 
         method = settings.CLASSIFICATION_METHOD
         logger.info(f"Initializing classifier with method: {method}")
 
-        # --- FACTORY LOGIC START ---
-        if method == "ollama":
-            # USEFULNESS: Dependency Injection is handled here.
-            # The route doesn't need to know that OllamaClassifier needs a 'client'.
-            _classifier_instance = OllamaClassifier(client=get_ollama_client())
-            logger.info("Using OllamaClassifier")
-
-        elif method == "fuzzy":
-            # USEFULNESS: Configuration is centralized.
-            # If we want to change the threshold to 90, we change it in ONE place here.
-            _classifier_instance = FuzzyClassifier(threshold=80)
-            logger.info("Using FuzzyClassifier")
-
-        elif method == "hybrid":
-            # NECESSITY: Complex Construction.
-            # This object cannot be created with a simple constructor call.
-            # The Factory assembles the "parts" (primary & fallback) into the final "product".
-            
-            # 1. Create the sub-strategies
-            primary_strategy = OllamaClassifier(client=get_ollama_client())
-            fallback_strategy = FuzzyClassifier(threshold=80)
-            
-            # 2. Compose them into the Hybrid Strategy
-            _classifier_instance = HybridClassifier(
-                ollama_classifier=primary_strategy,
-                fuzzy_classifier=fallback_strategy,
-                ollama_timeout=5.0,
-            )
-            logger.info("Using HybridClassifier")
-
-        else:
-            # USEFULNESS: Fail-safe defaults.
-            # If the config is broken, the Factory ensures the app doesn't crash
-            # but instead returns a safe default (Fuzzy).
+        # =====================================================================
+        # 🎯 OCP-COMPLIANT FACTORY SELECTION
+        # =====================================================================
+        # Look up factory function in map; default to fuzzy if unknown
+        factory_fn = CLASSIFIER_MAP.get(method)
+        
+        if factory_fn is None:
             logger.warning(
-                f"Invalid classification method '{method}', defaulting to fuzzy"
+                f"Unknown classification method '{method}', defaulting to 'fuzzy'"
             )
-            _classifier_instance = FuzzyClassifier(threshold=80)
-        # --- FACTORY LOGIC END ---
+            factory_fn = _create_fuzzy_classifier
+        
+        _classifier_instance = factory_fn()
 
     return _classifier_instance
 
@@ -120,10 +139,9 @@ async def decide_intent(message: str) -> str:
     """
     Public API for intent classification.
     
-    WHY THIS IS GOOD DESIGN:
-    The client code (this function) relies on the ABSTRACTION (get_classifier),
-    not the CONCRETE implementation. It doesn't care if it's getting an 
-    Ollama or Fuzzy object, as long as it has a .classify() method.
+    This function depends on the ABSTRACTION (get_classifier),
+    not any specific classifier implementation. It works with
+    Ollama, Fuzzy, or Hybrid transparently.
     """
     classifier = get_classifier()
     return await classifier.classify(message)
@@ -133,6 +151,10 @@ def reset_classifier() -> None:
     """
     Reset the classifier singleton instance.
     Thread-safe: uses the same lock as initialization.
+    
+    Useful for:
+        - Testing (inject mock classifiers)
+        - Runtime reconfiguration
     """
     global _classifier_instance
     with _classifier_lock:

@@ -20,6 +20,9 @@ class Settings(BaseSettings):
     
     # Classification Strategy
     CLASSIFICATION_METHOD: Literal["ollama", "fuzzy", "hybrid"] = "hybrid"
+    
+    # Fuzzy Classifier Configuration
+    FUZZY_THRESHOLD: int = 80  # Match threshold for fuzzy string matching (0-100)
 
     model_config = SettingsConfigDict(
         env_file=str(ENV_FILE),

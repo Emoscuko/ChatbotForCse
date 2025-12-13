@@ -1,7 +1,10 @@
 # backend/app/llm_engine/clients/ollama_client.py
 
+import asyncio
+import functools
 import logging
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional, Dict, Any
 import ollama
 from ollama import ResponseError
@@ -47,6 +50,9 @@ class OllamaClient:
     ) -> str:
         """
         Generate text completion using Ollama.
+        
+        ⚠️ ASYNC FIX: Uses run_in_executor to prevent blocking the Event Loop.
+        The Ollama Python SDK is synchronous, so we run it in a thread pool.
 
         Args:
             prompt: The input prompt
@@ -56,32 +62,42 @@ class OllamaClient:
         Returns:
             Generated text response
         """
+        # Merge default options with provided options
+        default_options = {
+            "temperature": self.temperature,
+            "num_predict": 128,
+        }
+        if options:
+            default_options.update(options)
+
+        # Prepare request parameters
+        request_params = {
+            "model": self.model,
+            "prompt": prompt,
+            "options": default_options,
+            "stream": False,
+        }
+
+        # Add format schema if provided
+        if format_schema:
+            request_params["format"] = format_schema
+
+        logger.debug(f"Sending request to Ollama: {self.model}")
+
+        # =====================================================================
+        # 🔧 ASYNC FIX: Run blocking call in thread pool
+        # =====================================================================
+        # The Ollama Python SDK doesn't support async natively, so the call
+        # would block FastAPI's Event Loop for 3-5 seconds per request.
+        # By using run_in_executor, we offload the blocking call to a thread
+        # pool, allowing other requests to be processed concurrently.
+        # =====================================================================
         try:
-            # Merge default options with provided options
-            default_options = {
-                "temperature": self.temperature,
-                "num_predict": 128,
-            }
-            if options:
-                default_options.update(options)
-
-            # Prepare request parameters
-            request_params = {
-                "model": self.model,
-                "prompt": prompt,
-                "options": default_options,
-                "stream": False,
-            }
-
-            # Add format schema if provided
-            if format_schema:
-                request_params["format"] = format_schema
-
-            logger.debug(f"Sending request to Ollama: {self.model}")
-
-            # Make synchronous call (Ollama Python SDK doesn't support async natively)
-            # In a high-load production app, you might wrap this in run_in_executor
-            response = self.client.generate(**request_params)
+            loop = asyncio.get_running_loop()
+            response = await loop.run_in_executor(
+                None,  # Use default ThreadPoolExecutor
+                functools.partial(self.client.generate, **request_params)
+            )
 
             # Extract response text
             if "response" in response:
