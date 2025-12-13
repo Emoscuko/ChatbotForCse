@@ -1,33 +1,18 @@
 # backend/app/llm_engine/classifier.py
 
 import logging
-import threading
 from typing import Optional
 from .classifiers.base import IntentClassifier
 from .classifiers.ollama_classifier import OllamaClassifier
 from .classifiers.fuzzy_classifier import FuzzyClassifier
 from .classifiers.hybrid_classifier import HybridClassifier
-from .clients.ollama_client import get_ollama_client
+from .clients.ollama_client import ollama_client 
 from app.core.config import settings
 
 logger = logging.getLogger(__name__)
 
-# ==============================================================================
-# 🔒 THREAD-SAFE SINGLETON PATTERN
-# ==============================================================================
-# We use a Lock with double-check locking to prevent race conditions.
-# This ensures only ONE classifier instance is created, even under high load.
-#
-# WHY DOUBLE-CHECK LOCKING?
-# 1. First check (without lock): Fast path for the common case
-# 2. Lock acquisition: Only needed during initialization
-# 3. Second check (with lock): Prevents duplicate creation if two threads
-#    passed the first check simultaneously
-# ==============================================================================
-
+# Singleton instance for the Strategy (Classifier)
 _classifier_instance: Optional[IntentClassifier] = None
-_classifier_lock = threading.Lock()
-
 
 # ==============================================================================
 # 🏭 WHY USE THE FACTORY PATTERN HERE?
@@ -49,69 +34,58 @@ _classifier_lock = threading.Lock()
 def get_classifier() -> IntentClassifier:
     """
     Factory function to get the appropriate classifier based on configuration.
-    Uses singleton pattern with thread-safe lazy initialization.
+    Uses singleton pattern to reuse classifier instances.
 
     Returns:
         Configured IntentClassifier instance
-        
-    Thread Safety:
-        Uses double-check locking pattern to ensure only one instance is created
-        even when multiple threads call this function simultaneously.
     """
     global _classifier_instance
 
-    # Fast path: if already initialized, return immediately (no lock needed)
     if _classifier_instance is not None:
         return _classifier_instance
 
-    # Slow path: acquire lock and initialize
-    with _classifier_lock:
-        # Double-check: another thread might have initialized while we waited
-        if _classifier_instance is not None:
-            return _classifier_instance
+    method = settings.CLASSIFICATION_METHOD
+    logger.info(f"Initializing classifier with method: {method}")
 
-        method = settings.CLASSIFICATION_METHOD
-        logger.info(f"Initializing classifier with method: {method}")
+    # --- FACTORY LOGIC START ---
+    if method == "ollama":
+        # USEFULNESS: Dependency Injection is handled here.
+        # The route doesn't need to know that OllamaClassifier needs a 'client'.
+        _classifier_instance = OllamaClassifier(client=ollama_client)
+        logger.info("Using OllamaClassifier")
 
-        # --- FACTORY LOGIC START ---
-        if method == "ollama":
-            # USEFULNESS: Dependency Injection is handled here.
-            # The route doesn't need to know that OllamaClassifier needs a 'client'.
-            _classifier_instance = OllamaClassifier(client=get_ollama_client())
-            logger.info("Using OllamaClassifier")
+    elif method == "fuzzy":
+        # USEFULNESS: Configuration is centralized.
+        # If we want to change the threshold to 90, we change it in ONE place here.
+        _classifier_instance = FuzzyClassifier(threshold=80)
+        logger.info("Using FuzzyClassifier")
 
-        elif method == "fuzzy":
-            # USEFULNESS: Configuration is centralized.
-            # If we want to change the threshold to 90, we change it in ONE place here.
-            _classifier_instance = FuzzyClassifier(threshold=80)
-            logger.info("Using FuzzyClassifier")
+    elif method == "hybrid":
+        # NECESSITY: Complex Construction.
+        # This object cannot be created with a simple constructor call.
+        # The Factory assembles the "parts" (primary & fallback) into the final "product".
+        
+        # 1. Create the sub-strategies
+        primary_strategy = OllamaClassifier(client=ollama_client)
+        fallback_strategy = FuzzyClassifier(threshold=80)
+        
+        # 2. Compose them into the Hybrid Strategy
+        _classifier_instance = HybridClassifier(
+            ollama_classifier=primary_strategy,
+            fuzzy_classifier=fallback_strategy,
+            ollama_timeout=5.0,
+        )
+        logger.info("Using HybridClassifier")
 
-        elif method == "hybrid":
-            # NECESSITY: Complex Construction.
-            # This object cannot be created with a simple constructor call.
-            # The Factory assembles the "parts" (primary & fallback) into the final "product".
-            
-            # 1. Create the sub-strategies
-            primary_strategy = OllamaClassifier(client=get_ollama_client())
-            fallback_strategy = FuzzyClassifier(threshold=80)
-            
-            # 2. Compose them into the Hybrid Strategy
-            _classifier_instance = HybridClassifier(
-                ollama_classifier=primary_strategy,
-                fuzzy_classifier=fallback_strategy,
-                ollama_timeout=5.0,
-            )
-            logger.info("Using HybridClassifier")
-
-        else:
-            # USEFULNESS: Fail-safe defaults.
-            # If the config is broken, the Factory ensures the app doesn't crash
-            # but instead returns a safe default (Fuzzy).
-            logger.warning(
-                f"Invalid classification method '{method}', defaulting to fuzzy"
-            )
-            _classifier_instance = FuzzyClassifier(threshold=80)
-        # --- FACTORY LOGIC END ---
+    else:
+        # USEFULNESS: Fail-safe defaults.
+        # If the config is broken, the Factory ensures the app doesn't crash
+        # but instead returns a safe default (Fuzzy).
+        logger.warning(
+            f"Invalid classification method '{method}', defaulting to fuzzy"
+        )
+        _classifier_instance = FuzzyClassifier(threshold=80)
+    # --- FACTORY LOGIC END ---
 
     return _classifier_instance
 
@@ -130,11 +104,6 @@ async def decide_intent(message: str) -> str:
 
 
 def reset_classifier() -> None:
-    """
-    Reset the classifier singleton instance.
-    Thread-safe: uses the same lock as initialization.
-    """
     global _classifier_instance
-    with _classifier_lock:
-        _classifier_instance = None
+    _classifier_instance = None
     logger.info("Classifier instance reset")
