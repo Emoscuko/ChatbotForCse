@@ -3,28 +3,35 @@ import logging
 import json
 import io
 from typing import Dict, List, Any
-from PIL import Image  # Required for handling images
+from PIL import Image  # Required for handling images in memory
 from google import genai
 from google.genai import types
 from dotenv import load_dotenv
 
-# Load env explicitly for the script
+# Load env explicitly to ensure GEMINI_API_KEY is available
 load_dotenv()
 
 logger = logging.getLogger(__name__)
 
 class PipelineLLM:
+    """
+    Wrapper class for Google Gemini API interactions.
+    Handles text generation and vision capabilities (image-to-json).
+    """
     def __init__(self):
         api_key = os.getenv("GEMINI_API_KEY")
         if not api_key:
             raise ValueError("GEMINI_API_KEY is missing in .env")
             
+        # Initialize the Google GenAI client
         self.client = genai.Client(api_key=api_key)
+        # Using the Flash model for speed and cost-efficiency
         self.model_name = "gemini-2.5-flash"
 
     def generate_summary(self, text: str) -> str:
         """
         Synchronous text-to-text summary.
+        Used if we want to summarize long announcement bodies.
         """
         if not text:
             return ""
@@ -46,8 +53,14 @@ class PipelineLLM:
 
     def extract_menu_from_image(self, image_bytes: bytes) -> List[Dict[str, Any]]:
         """
-        Main orchestrator: Takes raw image bytes, processes them, queries the model,
-        and returns structured menu data.
+        Main orchestrator for the menu extraction task.
+        Takes raw image bytes -> Preprocesses -> Queries Model -> Parses JSON.
+        
+        Args:
+            image_bytes (bytes): Raw binary data of the image file.
+            
+        Returns:
+            List[Dict]: A list of menu items or empty list on failure.
         """
         if not image_bytes:
             return []
@@ -65,11 +78,17 @@ class PipelineLLM:
             return []
 
     def _preprocess_image(self, image_bytes: bytes) -> Image.Image:
-        """Converts raw bytes into a PIL Image object."""
+        """
+        Converts raw bytes into a PIL Image object.
+        Gemini client requires a PIL Image object for vision tasks.
+        """
         return Image.open(io.BytesIO(image_bytes))
 
     def _get_menu_prompt(self) -> str:
-        """Returns the specific system prompt for menu extraction."""
+        """
+        Returns the specific system prompt for menu extraction.
+        Detailed instructions help the LLM output strictly formatted JSON.
+        """
         return """
         Analyze this image of a weekly dining menu.
         Extract the menu items for each day into a strict JSON format.
@@ -90,7 +109,9 @@ class PipelineLLM:
         """
 
     def _query_gemini(self, image: Image.Image, prompt: str) -> str:
-        """Sends the image and prompt to the Gemini model and returns text."""
+        """
+        Sends the image and prompt to the Gemini model and returns the text response.
+        """
         try:
             response = self.client.models.generate_content(
                 model=self.model_name,
@@ -99,10 +120,13 @@ class PipelineLLM:
             return response.text
         except Exception as e:
             logger.error(f"❌ Gemini API Call Failed: {e}")
-            raise  # Re-raise to be caught by the main orchestrator
+            raise  # Re-raise exception so the calling method knows it failed
 
     def _parse_json_response(self, raw_text: str) -> List[Dict[str, Any]]:
-        """Cleans Markdown formatting and parses the string into a Python list."""
+        """
+        Cleans Markdown formatting and parses the string into a Python list.
+        LLMs often wrap code in ```json ... ``` blocks, which breaks json.loads().
+        """
         try:
             # Clean up markdown code blocks if present
             clean_text = raw_text.replace("```json", "").replace("```", "").strip()
