@@ -5,7 +5,6 @@ import io
 from typing import Dict, List, Any
 from PIL import Image  # Required for handling images
 from google import genai
-from google.genai import types
 from dotenv import load_dotenv
 
 # Load env explicitly for the script

@@ -1,8 +1,12 @@
 # backend/app/api/routes/dining.py
 
+import logging
+
 from fastapi import APIRouter, HTTPException
 from app.models.schemas import DiningMenuResponse
 from app.services.dining_service import fetch_menu_by_date  # <--- Import service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/dining", tags=["dining"])
 
@@ -33,8 +37,10 @@ async def get_dining_menu_by_date(date_str: str):
             calories=menu.get("calories")
         )
 
+    except HTTPException:
+        raise
     except ConnectionError:
         raise HTTPException(status_code=503, detail="Database not connected")
     except Exception as e:
-        print(f"Error in dining route: {e}")
+        logger.error(f"Error in dining route: {e}")
         raise HTTPException(status_code=500, detail="Internal Server Error")

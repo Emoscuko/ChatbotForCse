@@ -1,5 +1,7 @@
 # backend/app/api/routes/chat.py
 
+import logging
+
 from fastapi import APIRouter, HTTPException
 from app.models.schemas import ChatRequest, ChatResponse
 from app.llm_engine.classifier import decide_intent
@@ -11,6 +13,8 @@ from app.services.chat_service import (
     fetch_conversation_history,
     save_message_to_db
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/chat", tags=["chat"])
 
@@ -48,7 +52,7 @@ async def chat_endpoint(request: ChatRequest) -> ChatResponse:
         if not request.is_mention:
             return ChatResponse(should_reply=False, reply=None, source=None)
 
-        print(f"⚡ Processing mention from {request.sender_name}...")
+        logger.info(f"Processing mention from {request.sender_name}...")
 
         # 3. Determine Intent
         intent = await decide_intent(request.message)
@@ -79,5 +83,5 @@ async def chat_endpoint(request: ChatRequest) -> ChatResponse:
         )
     
     except Exception as e:
-        print(f"❌ Error in chat endpoint: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Error in chat endpoint: {e}")
+        raise HTTPException(status_code=500, detail="Internal Server Error")

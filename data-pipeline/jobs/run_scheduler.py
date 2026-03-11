@@ -38,7 +38,7 @@ class DataPipeline:
     
     def __init__(self):
         try:
-            self.db_writer = mongo_writer()
+            self.db_writer = mongo_writer
             self.crawler = CseSiteCrawler()
             self.dining_crawler = DiningCrawler()
             self.llm = PipelineLLM()

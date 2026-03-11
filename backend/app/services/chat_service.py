@@ -1,9 +1,12 @@
 # backend/app/services/chat_service.py
 
-from datetime import datetime, timedelta
+import logging
+from datetime import datetime, timedelta, timezone
 import pytz
 from app.db.mongo import db
 from app.models.schemas import ChatRequest
+
+logger = logging.getLogger(__name__)
 
 # Constants moved here or imported from config
 MAX_CONTEXT_MESSAGES = 50
@@ -15,7 +18,7 @@ async def fetch_dining_context(user_query: str = "") -> str:
     """
     try:
         if db.db is None:
-            print("❌ DATABASE ERROR: Not connected")
+            logger.error("DATABASE ERROR: Not connected")
             return "DATABASE ERROR: Database not connected."
 
         # Get current time in Turkey timezone
@@ -23,7 +26,7 @@ async def fetch_dining_context(user_query: str = "") -> str:
         now = datetime.now(turkey_tz)
         today_str = now.strftime("%Y-%m-%d")
         
-        print(f"📅 Fetching all menus for AI. Today: {today_str}")
+        logger.info(f"Fetching all menus for AI. Today: {today_str}")
         
         # Fetch all menus (sorted by date)
         cursor = db.db["yemekhane_listesi"].find().sort("date", 1)
@@ -60,7 +63,7 @@ async def fetch_dining_context(user_query: str = "") -> str:
                     date_display = f"GEÇMİŞ - {formatted_date} ({date_str})"
                 else:
                     date_display = f"GELECEK - {formatted_date} ({date_str})"
-            except:
+            except (ValueError, TypeError):
                 date_display = f"{date_str}"
             
             # Build menu items
@@ -78,7 +81,7 @@ async def fetch_dining_context(user_query: str = "") -> str:
         return "\n".join(context_lines)
         
     except Exception as e:
-        print(f"❌ Error fetching dining context: {e}")
+        logger.error(f"Error fetching dining context: {e}")
         return f"Error fetching dining menu: {str(e)}"
 
 
@@ -147,7 +150,7 @@ async def fetch_conversation_history(group_id: str, limit: int = MAX_CONTEXT_MES
         return f"Son {len(messages)} mesaj:\n" + "\n".join(formatted_messages)
         
     except Exception as e:
-        print(f"Error fetching history: {e}")
+        logger.error(f"Error fetching history: {e}")
         return "Sohbet geçmişi alınamadı."
 
 
@@ -156,10 +159,10 @@ async def save_message_to_db(req: ChatRequest, role: str, content: str):
     Save message to MongoDB. role: 'user' or 'assistant'
     """
     if db.db is None:
-        print("❌ DB not connected, skipping save.")
+        logger.warning("DB not connected, skipping save.")
         return
 
-    ts = datetime.fromtimestamp(req.timestamp) if req.timestamp else datetime.utcnow()
+    ts = datetime.fromtimestamp(req.timestamp, tz=timezone.utc) if req.timestamp else datetime.now(timezone.utc)
 
     document = {
         "group": {"id": req.group_id, "name": req.group_name},
@@ -174,4 +177,4 @@ async def save_message_to_db(req: ChatRequest, role: str, content: str):
     }
     
     await db.db["messages"].insert_one(document)
-    print(f"💾 Saved {role} message to DB.")
+    logger.info(f"Saved {role} message to DB.")

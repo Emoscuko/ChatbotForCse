@@ -1,9 +1,13 @@
 # backend/app/api/routes/announcements.py
 
+import logging
+
 from fastapi import APIRouter, HTTPException
 from typing import List
 from app.models.schemas import AnnouncementResponse
 from app.services.announcement_service import fetch_latest_announcements # <--- Import Service
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/announcements", tags=["announcements"])
 
@@ -20,5 +24,5 @@ async def get_latest_announcements():
     except ConnectionError:
         raise HTTPException(status_code=503, detail="Database not connected")
     except Exception as e:
-        print(f"Error fetching announcements: {e}")
-        raise HTTPException(status_code=500, detail=str(e))
+        logger.error(f"Error fetching announcements: {e}")
+        raise HTTPException(status_code=500, detail="Internal Server Error")

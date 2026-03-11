@@ -1,6 +1,7 @@
 import logging
 import requests
 from bs4 import BeautifulSoup
+from typing import Optional
 import urllib3
 
 # Disable SSL warnings for university site
@@ -16,7 +17,7 @@ class DiningCrawler:
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
         }
 
-    def fetch_menu_image(self) -> bytes:
+    def fetch_menu_image(self) -> Optional[bytes]:
         """
         Scrapes the SKS page, finds the menu image inside .article-text, and downloads it.
         """

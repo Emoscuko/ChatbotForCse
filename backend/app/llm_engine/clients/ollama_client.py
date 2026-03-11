@@ -1,5 +1,7 @@
 # backend/app/llm_engine/clients/ollama_client.py
 
+import asyncio
+import functools
 import logging
 from typing import Optional, Dict, Any
 import ollama
@@ -78,9 +80,12 @@ class OllamaClient:
 
             logger.debug(f"Sending request to Ollama: {self.model}")
 
-            # Make synchronous call (Ollama Python SDK doesn't support async natively)
-            # In a high-load production app, you might wrap this in run_in_executor
-            response = self.client.generate(**request_params)
+            # Wrap synchronous Ollama SDK call in run_in_executor to avoid blocking the event loop
+            loop = asyncio.get_running_loop()
+            response = await loop.run_in_executor(
+                None,
+                functools.partial(self.client.generate, **request_params),
+            )
 
             # Extract response text
             if "response" in response:
